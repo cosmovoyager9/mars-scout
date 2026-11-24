@@ -27,7 +27,12 @@ A* on the belief's cost map, 8-connected; a move costs its length (1 or √2 cel
 
 **D\* Lite** (Koenig & Likhachev, 2002; the default) gives the same cheapest paths but keeps every cell's cost-to-goal between plans. It searches from the goal towards the rover, and when sensing changes some cells it repairs only the values those cells affect. A replan then takes milliseconds instead of a new full search.
 
-**Replanning.** The plan remembers what its remaining route was believed to cost. After each sensing update the rover re-adds that route's cost on the current belief and replans from where it stands if the route is blocked by a hazard, or has become costlier than planned by more than `replan_cost_rise` (in cost units; 1 = one metre of flat, smooth ground). If no route is left, the rover stops instead of driving into a hazard it knows about.
+**Replanning.** By default the rover replans after every sensing update; with D* Lite that costs milliseconds. `replan_cost_rise` can instead make it replan only when its remaining route is blocked or has become costlier than believed at planning time by more than that amount (1 = one metre of flat, smooth ground); A* needs this to stay usable. If no route is left, the rover stops instead of driving into a hazard it knows about.
+
+## Helicopter
+Kinematic: a flight is a chain of straight legs at constant speed plus a fixed take-off and landing time. The battery is counted in seconds of flight (90 s when full) and a flight may cover at most 300 m; both are NASA's design figures for Ingenuity. The battery refills while the rover drives, one full charge per 200 rover steps, standing in for "one flight per Martian day". Speed (5 m/s), take-off and landing time (20 s) and the recharge rate are our assumptions.
+
+**Landing.** A pad is a cell where all ground within 2 m has slope ≤ 10° and step ≤ 0.13 m (Ingenuity's leg clearance; slope and radius are our assumptions) and is not a rover hazard. The helicopter may only land on pads the team has already seen up close, never on ground known only from the orbital prior.
 
 ## Mission loop
 ```
@@ -36,7 +41,7 @@ until the rover reaches the goal or the step limit:
     if the helicopter can fly:
         target = strategy.choose(belief, rover plan, helicopter)
         fly, scan, land on a safe cell   -> belief update
-    if the route ahead is now blocked or costlier than planned: replan (D* Lite or A*)
+    replan on the updated belief (D* Lite or A*)
     rover moves one cell; entering a true hazard is a risk event
 ```
 One simulation step = one cell move.
@@ -50,7 +55,8 @@ One simulation step = one cell move.
 | `planners` | A* and D* Lite on the cost map (compiled with numba); cost of a path |
 | `sim` | Mission loop with replanning; results |
 | `plotting` | Top-down mission picture |
-| *planned:* `helicopter`, `scouting`, `metrics` | Battery and landing; strategies; benchmark metrics |
+| `helicopter` | Battery, flight range and time, safe landing pads |
+| *planned:* `scouting`, `metrics` | Scans and strategies; benchmark metrics |
 | *planned:* `estimation`, `control` | EKF with wheel slip; pure pursuit vs. MPC |
 
 The ROS2 + Gazebo layer will import this library, never re-implement it.

@@ -1,8 +1,8 @@
 """Mission loop: the rover follows a plan on the belief map while the simulator checks the truth.
 
 Each simulation step the rover senses the ground around it (the truth replaces the
-belief there), replans if what it saw blocks its route or makes it too much costlier,
-and moves one cell (8-connected). A risk event is counted whenever it enters a cell
+belief there), replans (always, or only once its route is blocked or has become costlier
+than planned by more than `replan_cost_rise`), and moves one cell (8-connected). A risk event is counted whenever it enters a cell
 that is hazardous in the truth.
 """
 

@@ -26,5 +26,15 @@ mission:
   sensor_radius_m: 15.0      # our assumption for the rover's own cameras
   max_steps: 5000            # one step = one cell move
   planner: dstar_lite        # dstar_lite | astar (same routes; dstar_lite reuses its earlier search)
-  replan_cost_rise: 0.0      # replan when the route ahead got this much costlier than planned (1 = one metre of
-                             # flat ground); a blocked route always replans
+  replan_cost_rise: -.inf    # -.inf: replan at every step. A number: replan only when the route ahead got that
+                             # much costlier than planned (1 = one metre of flat ground) or is blocked
+
+helicopter:
+  max_flight_s: 90.0           # NASA Ingenuity tech specs: energy for one 90-second flight per Martian day
+  max_range_m: 300.0           # NASA Ingenuity tech specs: flight range up to 300 m
+  speed_m_s: 5.0               # our assumption
+  takeoff_landing_s: 20.0      # our assumption: time per flight spent climbing and descending
+  recharge_steps: 200          # our assumption: rover steps (metres driven) per full recharge, i.e. per Martian day
+  max_landing_slope_deg: 10.0  # our assumption
+  max_landing_step_m: 0.13     # NASA Ingenuity press kit: landing-leg clearance 0.13 m
+  pad_radius_m: 2.0            # our assumption: ground within this distance of the landing point must be safe

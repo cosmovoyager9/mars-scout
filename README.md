@@ -4,7 +4,7 @@ Active aerial scouting for a Mars helicopter + rover team, simulated on real Jez
 A helicopter scouts ahead so the rover reaches its goal faster and with fewer risky events.
 Design: [`docs/DESIGN.md`](docs/DESIGN.md). Data sources and licenses: [`docs/DATA.md`](docs/DATA.md).
 
-Work in progress: terrain, traversability, belief, A* and D* Lite planners and a mission loop with replanning are done; the helicopter and the benchmark come next.
+Work in progress: terrain, traversability, belief, A* and D* Lite planners, a mission loop with replanning and the helicopter model are done; aerial scans, scouting strategies and the benchmark come next.
 
 ## Setup
 
@@ -28,6 +28,7 @@ python scripts/prepare_dem.py data/raw/jezero_landing_2km.tif data/processed/jez
 python scripts/run_mission.py --patch landing   # one mission, picture in results/
 python scripts/patch_stats.py                   # slope and hazard statistics per patch
 python scripts/prior_stats.py                   # how wrong the prior is
+python scripts/ctx_error.py                     # how wrong the real CTX DEM is (needs fetch_ctx.sh)
 ```
 
 ## Layout

@@ -1,7 +1,8 @@
 """Slope and hazard statistics for both DEM patches, plus a hazard map figure for each.
 
 Prints slope percentiles, then how much of each patch each limit flags, for both step
-definitions (raw neighbour difference vs. the detrended step we use) and three roughness limits.
+definitions (raw neighbour difference vs. the detrended step we use) and three roughness limits,
+and how much of each patch the helicopter could land on.
 
     python scripts/patch_stats.py
 """
@@ -14,7 +15,9 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 
+from marsscout.belief import Truth
 from marsscout.config import load_config
+from marsscout.helicopter import safe_pads
 from marsscout.terrain import load_dem
 from marsscout.traversability import (
     NEIGHBOUR_OFFSETS,
@@ -52,7 +55,8 @@ def save_figure(name: str, hazard: np.ndarray) -> None:
 
 
 def main() -> None:
-    limits = load_config("configs/default.yaml")["traversability"]
+    cfg = load_config("configs/default.yaml")
+    limits, heli = cfg["traversability"], cfg["helicopter"]
     max_slope, max_step = limits["max_slope_deg"], limits["max_step_m"]
     print(f"Limits: slope > {max_slope} deg, step > {max_step} m, roughness > {limits['max_roughness_m']} m")
 
@@ -76,6 +80,10 @@ def main() -> None:
 
         hazard = (slope > max_slope) | (rough > limits["max_roughness_m"]) | (step > max_step)
         save_figure(name, hazard)
+
+        truth = Truth.from_terrain(terrain, limits)
+        print(f"  helicopter: safe landing pads {percent(safe_pads(truth, heli)).strip()} of cells "
+              f"(slope <= {heli['max_landing_slope_deg']} deg, step <= {heli['max_landing_step_m']} m within {heli['pad_radius_m']} m)")
 
 
 if __name__ == "__main__":
