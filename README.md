@@ -1,0 +1,41 @@
+# mars-scout
+
+Active aerial scouting for a Mars helicopter + rover team, simulated on real Jezero crater terrain.
+A helicopter scouts ahead so the rover reaches its goal faster and with fewer risky events.
+Design: [`docs/DESIGN.md`](docs/DESIGN.md). Data sources and licenses: [`docs/DATA.md`](docs/DATA.md).
+
+Work in progress: terrain, traversability, belief and a minimal mission loop are done; planning, the helicopter and the benchmark come next.
+
+## Setup
+
+```bash
+python -m venv .venv
+source .venv/bin/activate
+pip install -e ".[dev]"
+pytest
+```
+
+Terrain data (needs GDAL; ~170 MB per patch, see `docs/DATA.md`):
+
+```bash
+bash scripts/fetch_dem.sh
+python scripts/prepare_dem.py data/raw/jezero_landing_2km.tif data/processed/jezero_landing.npz
+```
+
+## Run
+
+```bash
+python scripts/run_mission.py --patch landing   # one mission, picture in results/
+python scripts/patch_stats.py                   # slope and hazard statistics per patch
+python scripts/prior_stats.py                   # how wrong the prior is
+```
+
+## Layout
+
+| Folder | Contents |
+|---|---|
+| `src/marsscout/` | Core library: pure Python, no ROS |
+| `tests/` | pytest tests |
+| `configs/` | YAML settings (seed, limits, prior, mission) |
+| `scripts/` | Data preparation, statistics, mission runs |
+| `docs/` | Design, data notes, figures |

@@ -1,0 +1,27 @@
+# Default experiment settings.
+seed: 42
+
+terrain:
+  source: dem                                   # dem | synthetic
+  dem_file: data/processed/jezero_landing.npz   # or data/processed/jezero_rough.npz
+  cell_m: 1.0                                   # grid cell size (m); revisit at step 8 after timing the planner
+  synthetic_size: 200                           # cells per side, only for source: synthetic
+
+traversability:
+  max_slope_deg: 30.0    # NASA Perseverance components page: drivers avoid > 30 deg tilt
+  max_step_m: 0.40       # same page: rocks up to 40 cm can be driven over
+  max_roughness_m: 0.10  # our assumption; sensitivity runs use 0.05 and 0.20
+  window_cells: 3
+
+prior:                   # all noise values are our assumptions, not calibrated to a cited source
+  block_m: 20.0          # CTX DEM mosaic resolution
+  correlated_sigma_m: 1.0
+  correlation_m: 60.0
+  cell_sigma_m: 0.02
+  uncertainty_mode: terrain_aware   # terrain_aware | uniform
+
+mission:
+  start_m: [1700.0, 300.0]   # [south, east] metres from the north-west corner
+  goal_m: [300.0, 1600.0]
+  sensor_radius_m: 15.0      # our assumption for the rover's own cameras
+  max_steps: 5000            # one step = one cell move

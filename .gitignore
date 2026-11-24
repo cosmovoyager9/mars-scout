@@ -1,0 +1,20 @@
+# Python
+__pycache__/
+*.pyc
+*.egg-info/
+.venv/
+.pytest_cache/
+
+# Terrain data and run outputs (large or regenerable)
+data/
+results/
+*.tif
+*.tiff
+*.npz
+*.npy
+
+# Private working notes
+CLAUDE.md
+LOG.md
+CHECKLIST.md
+docs/REPORT_NOTES.md
