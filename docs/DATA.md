@@ -34,7 +34,8 @@ Then convert each crop for the core library (heights + true pixel size; `marssco
 - **Product:** Mars 2020 Science Investigation CTX DEM Mosaic (USGS Astrogeology / PDS, 2021), 20 m/pixel, public domain, cite authors. https://astrogeology.usgs.gov/search/map/mars_2020_science_investigation_ctx_dem_mosaic
 - **File:** `M20_JezeroCrater_CTXDEM_20m.tif` (90,345,300 bytes), fetched and reprojected onto the HiRISE grid by `bash scripts/fetch_ctx.sh`. Its projection is true scale at 18.4663° N (from `gdalinfo`).
 - **Cite:** Mangold et al. (2021) Science, doi:10.1126/science.abl4051; Fergason et al. (2020) LPSC; Malin et al. (2007) JGR 112, E05S04, doi:10.1029/2006JE002808.
-- **Use:** its 20 m resolution sets the block size of the simulated orbital prior, and it is the overview for the rough-patch rule.
+- **Use:** it is the rover's prior map (`python scripts/prepare_ctx_prior.py` cuts each patch, removes its mean offset to HiRISE and writes `data/processed/jezero_<patch>_ctx.npz`), the basis for the simulated prior's noise (`scripts/ctx_error.py`), and the overview for the rough-patch rule.
+- **Not independent of the truth:** the HiRISE mosaic was aligned to the CTX base (Kirk et al. 2020, Sec. 3), so the two share their overall position and tilt.
 
 ## Fallback
 

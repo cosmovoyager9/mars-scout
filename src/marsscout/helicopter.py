@@ -11,7 +11,7 @@ seen up close (by the rover, or by its own scans on this or an earlier flight), 
 never lands on ground it only knows from the orbital prior.
 
 Scanning: while flying, the downward camera reveals a swath of half-width `scan_radius_m`
-along the flight path.
+along the flight path (belief.reveal_along; flights are planned in scouting.py).
 """
 
 from __future__ import annotations
@@ -23,7 +23,7 @@ from typing import Any
 import numpy as np
 from scipy.ndimage import binary_erosion
 
-from marsscout.belief import Belief, Truth, reveal_along
+from marsscout.belief import Truth
 from marsscout.planners import Cell
 from marsscout.traversability import slope_deg, step_height_m
 
@@ -49,10 +49,9 @@ def safe_pads(truth: Truth, heli_cfg: dict[str, Any]) -> np.ndarray:
     return binary_erosion(gentle & ~truth.hazard, disk(heli_cfg["pad_radius_m"] / cell_m))
 
 
-def known_pads(pads: np.ndarray, belief: Belief, heli_cfg: dict[str, Any]) -> np.ndarray:
-    """Safe pads whose whole surroundings have been seen up close (uncertainty 0)."""
-    seen = binary_erosion(belief.uncertainty == 0.0, disk(heli_cfg["pad_radius_m"] / belief.terrain.cell_m))
-    return pads & seen
+def known_pads(pads: np.ndarray, seen: np.ndarray, cell_m: float, heli_cfg: dict[str, Any]) -> np.ndarray:
+    """Safe pads whose whole surroundings have been seen up close (seen = uncertainty 0)."""
+    return pads & binary_erosion(seen, disk(heli_cfg["pad_radius_m"] / cell_m))
 
 
 def route_length_m(route: list[Cell], cell_m: float) -> float:
@@ -76,11 +75,6 @@ def fly(heli: Helicopter, waypoints: list[Cell], cell_m: float, heli_cfg: dict[s
     heli.flown_m += distance_m
     heli.flights += 1
     heli.cell = waypoints[-1]
-
-
-def scan(heli: Helicopter, waypoints: list[Cell], belief: Belief, truth: Truth, heli_cfg: dict[str, Any]) -> np.ndarray:
-    """Reveal the ground under the flight from where it stands through the waypoints; return the changed cells."""
-    return reveal_along(belief, truth, [heli.cell, *waypoints], heli_cfg["scan_radius_m"] / truth.terrain.cell_m)
 
 
 def recharge(heli: Helicopter, heli_cfg: dict[str, Any]) -> None:

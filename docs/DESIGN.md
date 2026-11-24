@@ -12,12 +12,14 @@ A rover drives from a start to a goal on a 1.9 × 2.0 km patch of Jezero crater 
 - The rover's cameras replace belief with truth within a small radius; helicopter scans do the same over a wider footprint far ahead. Seen cells take the truth's cost and hazard directly (recomputing them from stitched truth/prior heights would put a fake cliff at the seam). **Scouting only helps because belief ≠ truth.**
 
 ### The prior (initial belief)
-1. **Lower resolution:** true heights averaged over 20 m blocks (the CTX orbital DEM's resolution), interpolated back to 1 m.
-2. **Noise:** smooth, spatially correlated height error plus a small independent error per 20 m block. All noise is at the prior's own resolution: noise per 1 m cell would be read as roughness that orbital data cannot see. The smooth error's size and width are measured per patch from the real CTX DEM minus HiRISE (`scripts/ctx_error.py`: 2.14 m over 62 m on the landing patch, 2.97 m over 66 m on the rough patch); the per-block error (0.02 m) is our assumption. Because averaging removes metre-scale roughness, the prior believes the ground is cheaper to drive than it is.
-3. The same traversability function turns these heights into the prior's cost and hazard maps.
-4. **Uncertainty:** `terrain_aware` (default: 0.5 on flat prior ground, rising to 1 at the slope limit) or `uniform` (1 everywhere). `terrain_aware` gives the uncertainty-driven strategy a head start; both are compared.
+The prior is an orbital height map passed through the same traversability function as the truth.
 
-Fairness: the prior depends only on the terrain and a seed, never on start, goal or routes, and every strategy gets the identical prior for a seed. Its error rates are measured, not assumed.
+- **Main prior: the real CTX DEM** of the patch (20 m cells), shifted by its mean offset to HiRISE (a uniform shift changes no slope) and interpolated to the 1 m grid. It is the map a real mission would have. It is not fully independent of the truth: the HiRISE mosaic was tied to the CTX one.
+- **Robustness check: a simulated prior.** True heights averaged over 20 m blocks and smoothed over about 100 m (CTX's real resolution, Kirk et al. 2020), plus smooth, spatially correlated height error and a small independent error per 20 m block. All noise is at the prior's own resolution: noise per 1 m cell would be read as roughness that orbital data cannot see. The smooth error's size and width are measured per patch from real CTX minus smoothed HiRISE (`scripts/ctx_error.py`: 1.91 m over 73 m on the landing patch, 2.64 m over 74 m on the rough patch); the per-block error (0.02 m) is our assumption. Unlike CTX it can be redrawn with a new seed.
+- Either way the prior cannot see metre-scale roughness, so it believes the ground is cheaper to drive than it is.
+- **Uncertainty:** `terrain_aware` (default: 0.5 on flat prior ground, rising to 1 at the slope limit) or `uniform` (1 everywhere). `terrain_aware` gives the uncertainty-driven strategy a head start; both are compared.
+
+Fairness: the prior never depends on start, goal or routes, and every strategy gets the identical prior. Its error rates are measured, not assumed (`scripts/prior_stats.py`).
 
 ## Traversability
 Per cell: slope, roughness (RMS deviation from the local 3 × 3 mean), and step (largest jump to a neighbour that the local 3 × 3 plane doesn't explain). A cell is a hazard if any exceeds its limit: slope 30° and step 0.40 m (NASA's Perseverance rover page: drivers' tilt limit, climbable rock height); roughness 0.10 m (our assumption, with 0.05 and 0.20 as sensitivity runs). Cost = 1 + slope/30° + roughness/0.10 m, infinite on hazards.
@@ -53,20 +55,27 @@ One simulation step = one cell move.
 |---|---|
 | `terrain` | DEM loading and resampling; synthetic test terrain |
 | `traversability` | Slope, roughness, step → cost and hazard maps |
-| `belief` | Prior, uncertainty, revealing true terrain, prior error rates |
+| `belief` | Priors (real CTX, simulated), uncertainty, revealing true terrain, prior error rates |
 | `planners` | A* and D* Lite on the cost map (compiled with numba); cost of a path |
 | `sim` | Mission loop with replanning; results |
 | `plotting` | Top-down mission picture |
 | `helicopter` | Battery, flight range and time, safe landing pads, scans along a flight |
-| *planned:* `scouting`, `metrics` | Scouting strategies; benchmark metrics |
+| `scouting` | Flight targets for each strategy, landing choice, catch-up flights |
+| *planned:* `metrics` | Benchmark metrics |
 | *planned:* `estimation`, `control` | EKF with wheel slip; pure pursuit vs. MPC |
 
 The ROS2 + Gazebo layer will import this library, never re-implement it.
 
 ## Scouting strategies
 - **none:** the rover relies on its own cameras.
-- **fixed_lookahead:** scan a point a fixed distance ahead on the rover's plan.
-- **uncertainty_driven:** scan where the plan crosses the most uncertain cells, within flight range and with a safe landing site.
+- **fixed_lookahead:** fly to the point 150 m ahead of the rover on its plan (our assumption).
+- **uncertainty_driven:** fly to the plan point whose flight passes over the most uncertain part of the plan.
+
+Rules shared by both, so that only the choice of target differs:
+- The helicopter flies whenever its battery is full. A flight is a straight leg to the target, scanning underneath, then a leg to the nearest known pad.
+- A target is accepted only if a pad known before take-off is within reach afterwards; pads found by the scan can only shorten the landing leg.
+- A flight must pass over some unseen part of the plan. If no such target is in reach, the helicopter hops to a known pad nearer the unseen part of the plan, so the rover cannot leave it behind.
+- After a flight the rover replans at once.
 
 ## Metrics
 Success, traverse time (steps), path length, risk events, helicopter flights, replans; aggregated over seeds with confidence intervals.
@@ -74,6 +83,6 @@ Success, traverse time (steps), path length, risk events, helicopter flights, re
 ## Simplifications
 - Kinematic helicopter; energy is a simple function of flight time.
 - Mission time in simulation steps, not sols.
-- The prior and sensors are simulated models, not real instrument data.
+- Sensors are simulated: what the rover or a helicopter scan sees becomes exactly the truth. A real helicopter would build its terrain map from stereo images, with some height error.
 - Hazards come from slope/roughness/step limits on a 1 m map, not wheel–soil physics or the rover's real suspension. Rocks smaller than a 1 m cell don't exist in the simulation.
 - The detrended step reads a sharp ledge at half its height (the local plane absorbs the rest), so ledges count as step hazards only above 0.80 m; slope and roughness still see them.

@@ -13,10 +13,13 @@ traversability:
   max_roughness_m: 0.10  # our assumption; sensitivity runs use 0.05 and 0.20
   window_cells: 3
 
-prior:                   # smooth-noise size and width are set per patch, see `patches`
-  block_m: 20.0          # CTX DEM mosaic post spacing
-  block_sigma_m: 0.02    # our assumption: independent error per 20 m block (not per 1 m cell: that would fake roughness)
+prior:
+  source: ctx            # ctx: the real CTX DEM of the patch | simulated: made from the truth (robustness check)
   uncertainty_mode: terrain_aware   # terrain_aware | uniform
+  # simulated prior only; its smooth-noise size and width are set per patch, see `patches`
+  block_m: 20.0          # CTX DEM post spacing
+  smooth_m: 105.0        # CTX's real resolution (Kirk et al. 2020, Table 1); applied as a boxcar over whole blocks
+  block_sigma_m: 0.02    # our assumption: independent error per 20 m block (not per 1 m cell: that would fake roughness)
 
 mission:
   start_m: [1700.0, 300.0]   # [south, east] metres from the north-west corner
@@ -38,13 +41,19 @@ helicopter:
   pad_radius_m: 2.0            # our assumption: ground within this distance of the landing point must be safe
   scan_radius_m: 10.0          # our assumption: half-width of the ground strip the downward camera reveals in flight
 
-# Per-patch settings, merged into the sections above. Smooth prior noise is measured from the real
-# CTX DEM minus HiRISE on each patch (python scripts/ctx_error.py): spread after removing the mean
-# offset, and the Gaussian filter width that reproduces the measured correlation at 100 m.
+scouting:
+  strategy: none             # none | fixed_lookahead | uncertainty_driven
+  lookahead_m: 150.0         # our assumption (fixed_lookahead): how far ahead of the rover, along its plan, to look
+  candidate_spacing_m: 10.0  # spacing of the plan points considered as flight targets
+
+# Per-patch settings, merged into the sections above. The simulated prior's smooth noise is measured
+# from the real CTX DEM minus HiRISE smoothed over 100 m on each patch (python scripts/ctx_error.py):
+# spread after removing the mean offset, and the Gaussian filter width that reproduces the measured
+# correlation at 100 m.
 patches:
   landing:
     terrain: {dem_file: data/processed/jezero_landing.npz}
-    prior: {correlated_sigma_m: 2.14, correlation_m: 62.0}
+    prior: {ctx_file: data/processed/jezero_landing_ctx.npz, correlated_sigma_m: 1.91, correlation_m: 73.0}
   rough:
     terrain: {dem_file: data/processed/jezero_rough.npz}
-    prior: {correlated_sigma_m: 2.97, correlation_m: 66.0}
+    prior: {ctx_file: data/processed/jezero_rough_ctx.npz, correlated_sigma_m: 2.64, correlation_m: 74.0}

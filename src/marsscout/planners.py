@@ -21,6 +21,7 @@ from numba import njit
 Cell = tuple[int, int]
 
 SQRT2 = math.sqrt(2.0)
+KEY_MARGIN = 1e-9  # D* Lite: slack when comparing queue keys, far below any real cost difference
 D_ROW = np.array([-1, -1, -1, 0, 0, 1, 1, 1])
 D_COL = np.array([-1, 0, 1, -1, 1, -1, 0, 1])
 LENGTH = np.array([SQRT2, 1.0, SQRT2, 1.0, 1.0, SQRT2, 1.0, SQRT2])
@@ -207,7 +208,9 @@ def dstar_repair(cost, g, rhs, queued, keys, cells, count, start: int, goal: int
         if queued[cell, 0] != k1 or queued[cell, 1] != k2:
             heap_pop(keys, cells, count)  # stale entry
             continue
-        if (k1, k2) >= dstar_key(g, rhs, start, start, km, cols) and rhs[start] == g[start]:
+        # Stop once nothing queued can still matter to the start. The margin covers rounding: on ground
+        # where cost equals the heuristic, a cell that matters can have a key one rounding error above the start's.
+        if k1 > dstar_key(g, rhs, start, start, km, cols)[0] + KEY_MARGIN and rhs[start] == g[start]:
             break
         heap_pop(keys, cells, count)
         queued[cell, 0] = np.inf
@@ -243,6 +246,8 @@ def dstar_route(cost: np.ndarray, g: np.ndarray, start: int, goal: int) -> np.nd
     route = [start]
     cell = start
     while cell != goal:
+        if len(route) > cost.size:  # only possible if g is inconsistent; never loop until memory runs out
+            return np.empty(0, dtype=np.int64)
         row, col = cell // cols, cell % cols
         best, best_cell = np.inf, -1
         for k in range(8):
@@ -296,7 +301,10 @@ class DStarLite:
         dstar_repair(*state, start_index, self.goal, self.km)
         if not math.isfinite(self.g[start_index]):
             return []
-        return [divmod(int(index), self.cols) for index in dstar_route(self.cost, self.g, start_index, self.goal)]
+        route = dstar_route(self.cost, self.g, start_index, self.goal)
+        if not route.size:
+            raise RuntimeError("D* Lite: the stored costs-to-goal do not lead to the goal")
+        return [divmod(int(index), self.cols) for index in route]
 
 
 PLANNERS = {"astar": AStar, "dstar_lite": DStarLite}

@@ -1,4 +1,4 @@
-"""Top-down mission picture: terrain shading, what the rover has seen, hazards, and its path."""
+"""Top-down mission picture: terrain shading, what has been seen, hazards, the rover's path and helicopter flights."""
 
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ def plot_mission(truth: Truth, belief: Belief, result: MissionResult, title: str
     shade = LightSource(azdeg=315, altdeg=45).hillshade(truth.terrain.height, dx=cell_m, dy=cell_m)
     ax.imshow(shade, cmap="gray", vmin=0, vmax=1)
 
-    # Dim the ground the rover has not seen yet.
+    # Dim the ground nobody has seen yet.
     unseen = np.ma.masked_where(belief.uncertainty == 0.0, np.ones_like(shade))
     ax.imshow(unseen, cmap="Blues", vmin=0, vmax=1, alpha=0.25)
 
@@ -24,8 +24,11 @@ def plot_mission(truth: Truth, belief: Belief, result: MissionResult, title: str
     ax.scatter(hazard_cols, hazard_rows, s=1, c="red", label="true hazard")
     path = np.array(result.path)
     ax.plot(path[:, 1], path[:, 0], c="yellow", lw=1.5, label="rover path")
+    for i, flight in enumerate(result.flights):
+        legs = np.array(flight)
+        ax.plot(legs[:, 1], legs[:, 0], c="cyan", lw=1, marker=".", ms=4, label="helicopter flight" if i == 0 else None)
     ax.plot(*path[0][::-1], "o", c="lime", label="start")
-    ax.plot(*path[-1][::-1], "*", c="cyan", ms=12, label="end")
+    ax.plot(*path[-1][::-1], "*", c="magenta", ms=12, label="end")
 
     ax.set_title(title)
     ax.set_xlabel(f"column (x {cell_m:g} m, east)")

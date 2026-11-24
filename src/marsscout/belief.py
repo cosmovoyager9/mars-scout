@@ -1,10 +1,13 @@
 """Belief: what the team thinks the terrain is, and how unsure it is.
 
-The prior imitates an orbital DEM: true heights averaged over coarse blocks, plus
-smooth (correlated) and per-block height noise. All noise lives at the prior's own
-resolution: noise per 1 m cell would be read as roughness the orbiter never saw.
-The prior depends only on the truth terrain and a seed, never on start, goal or
-routes, so every strategy gets the same prior.
+The prior is an orbital height map passed through the same traversability function as the
+truth. Two sources:
+  - the real CTX DEM of the patch (main prior; prepared by scripts/prepare_ctx_prior.py);
+  - a simulated one (robustness check): true heights averaged over coarse blocks, smoothed to
+    CTX's real resolution, plus smooth (correlated) and per-block height noise. All noise lives
+    at the prior's own resolution: noise per 1 m cell would be read as roughness the orbiter
+    never saw. It depends only on the truth terrain and a seed.
+Neither depends on start, goal or routes, so every strategy gets the same prior.
 
 Uncertainty runs from 0 (seen up close) to 1 (no information). Sensing a patch (the rover's
 cameras around it, or a helicopter scan along its flight path) copies
@@ -19,9 +22,9 @@ from dataclasses import dataclass
 from typing import Any
 
 import numpy as np
-from scipy.ndimage import gaussian_filter, map_coordinates
+from scipy.ndimage import gaussian_filter, map_coordinates, uniform_filter
 
-from marsscout.terrain import Terrain
+from marsscout.terrain import Terrain, load_dem
 from marsscout.traversability import slope_deg, traversability_maps
 
 @dataclass
@@ -43,19 +46,17 @@ class Belief:
     hazard: np.ndarray
 
 
-def block_average(height: np.ndarray, block: int, sigma_m: float = 0.0, rng: np.random.Generator | None = None) -> np.ndarray:
-    """Average heights over block x block cells, then interpolate back to the full grid.
-
-    sigma_m adds independent noise to each block's mean before interpolating.
-    """
+def block_means(height: np.ndarray, block: int) -> np.ndarray:
     rows, cols = height.shape
     padded = np.pad(height, ((0, -rows % block), (0, -cols % block)), mode="edge")
-    coarse = padded.reshape(padded.shape[0] // block, block, padded.shape[1] // block, block).mean(axis=(1, 3))
-    if sigma_m:
-        coarse += sigma_m * rng.standard_normal(coarse.shape)
-    # Fine cell centres measured in coarse cells, so each block mean sits at its block's centre.
-    fine_rows = (np.arange(rows) + 0.5) / block - 0.5
-    fine_cols = (np.arange(cols) + 0.5) / block - 0.5
+    return padded.reshape(padded.shape[0] // block, block, padded.shape[1] // block, block).mean(axis=(1, 3))
+
+
+def upsample(coarse: np.ndarray, block: int, shape: tuple[int, int]) -> np.ndarray:
+    """Interpolate block values back to a full grid of the given shape."""
+    # Fine cell centres measured in coarse cells, so each block value sits at its block's centre.
+    fine_rows = (np.arange(shape[0]) + 0.5) / block - 0.5
+    fine_cols = (np.arange(shape[1]) + 0.5) / block - 0.5
     grid_rows, grid_cols = np.meshgrid(fine_rows, fine_cols, indexing="ij")
     return map_coordinates(coarse, [grid_rows, grid_cols], order=1, mode="nearest")
 
@@ -75,16 +76,31 @@ def prior_uncertainty(prior_height: np.ndarray, cell_m: float, mode: str, max_sl
     raise ValueError(f"unknown uncertainty_mode {mode!r}")
 
 
+def terrain_prior(terrain: Terrain, prior_cfg: dict[str, Any], trav_cfg: dict[str, Any]) -> Belief:
+    """Belief from a prior height map: its own cost, hazard and starting uncertainty."""
+    cost, hazard = traversability_maps(terrain, **trav_cfg)
+    uncertainty = prior_uncertainty(terrain.height, terrain.cell_m, prior_cfg["uncertainty_mode"], trav_cfg["max_slope_deg"])
+    return Belief(terrain, uncertainty, cost, hazard)
+
+
 def make_prior(truth: Terrain, prior_cfg: dict[str, Any], trav_cfg: dict[str, Any], seed: int) -> Belief:
+    """Simulated orbital prior of the truth terrain."""
     rng = np.random.default_rng(seed)
     cell_m = truth.cell_m
+    block = round(prior_cfg["block_m"] / cell_m)
     smooth_error = correlated_noise(truth.shape, prior_cfg["correlated_sigma_m"], prior_cfg["correlation_m"] / cell_m, rng)
-    height = block_average(truth.height, round(prior_cfg["block_m"] / cell_m), prior_cfg["block_sigma_m"], rng) + smooth_error
+    coarse = uniform_filter(block_means(truth.height, block), size=round(prior_cfg["smooth_m"] / prior_cfg["block_m"]), mode="nearest")
+    coarse += prior_cfg["block_sigma_m"] * rng.standard_normal(coarse.shape)
+    height = upsample(coarse, block, truth.shape) + smooth_error
+    return terrain_prior(Terrain(height=height, cell_m=cell_m), prior_cfg, trav_cfg)
 
-    terrain = Terrain(height=height, cell_m=cell_m)
-    cost, hazard = traversability_maps(terrain, **trav_cfg)
-    uncertainty = prior_uncertainty(height, cell_m, prior_cfg["uncertainty_mode"], trav_cfg["max_slope_deg"])
-    return Belief(terrain, uncertainty, cost, hazard)
+
+def prior_from_config(truth: Terrain, prior_cfg: dict[str, Any], trav_cfg: dict[str, Any], seed: int) -> Belief:
+    if prior_cfg["source"] == "ctx":
+        return terrain_prior(load_dem(prior_cfg["ctx_file"], truth.cell_m), prior_cfg, trav_cfg)
+    if prior_cfg["source"] == "simulated":
+        return make_prior(truth, prior_cfg, trav_cfg, seed)
+    raise ValueError(f"unknown prior source {prior_cfg['source']!r}")
 
 
 def reveal(belief: Belief, truth: Truth, center: tuple[int, int], radius_cells: float) -> np.ndarray:
