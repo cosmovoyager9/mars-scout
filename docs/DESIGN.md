@@ -1,15 +1,15 @@
 # Design: Active Aerial Scouting for a Mars Helicopter–Rover Team
 
 ## Question
-A helicopter with limited battery must land on safe ground after every flight. **Where should it scout so the rover reaches its goal faster and with fewer risky events?**
+A helicopter with limited battery must land on safe ground after every flight. **Where should it scout so the rover reaches its goal faster and with fewer risky events?** What the benchmark actually showed, including where the answer is "it makes little difference", is in `RESULTS.md`.
 
 ## Scenario (simulation only)
-A rover drives from a start to a goal on a 1.9 × 2.0 km patch of Jezero crater (real HiRISE DEM, 1 m cells; see `DATA.md`). A helicopter flies short scouting flights ahead of it, scans the ground, and lands on a safe cell each time. Scouting strategies are compared over many seeded runs on two patches: the gentle landing site and a rough patch.
+A rover drives from a start to a goal on a 1.9 × 2.0 km patch of Jezero crater (real HiRISE DEM, 1 m cells; see `DATA.md`). A helicopter flies short scouting flights ahead of it, scans the ground, and lands on a safe cell each time. Scouting strategies are compared on the same 50 start/goal pairs per patch, on two patches: the gentle landing site and a rough patch.
 
 ## Truth vs. belief
 - **Truth:** the DEM. Only the simulator sees it.
 - **Belief:** what the team thinks the terrain is, with an uncertainty per cell (0 = seen up close, 1 = no information). The rover always plans on the belief.
-- The rover's cameras replace belief with truth within a small radius; helicopter scans do the same over a wider footprint far ahead. Seen cells take the truth's cost and hazard directly (recomputing them from stitched truth/prior heights would put a fake cliff at the seam). **Scouting only helps because belief ≠ truth.**
+- The rover's cameras replace belief with truth within a small radius; helicopter scans do the same over a wider footprint far ahead. Seen cells take the truth's cost and hazard directly (recomputing them from stitched truth/prior heights would put a fake cliff at the seam). Scouting can only help because belief ≠ truth.
 
 ### The prior (initial belief)
 The prior is an orbital height map passed through the same traversability function as the truth.
@@ -21,8 +21,16 @@ The prior is an orbital height map passed through the same traversability functi
 
 Fairness: the prior never depends on start, goal or routes, and every strategy gets the identical prior. Its error rates are measured, not assumed (`scripts/prior_stats.py`).
 
+Truth against the CTX prior on the rough patch (the same picture for the landing patch: [landing_prior_vs_truth.png](figures/landing_prior_vs_truth.png)). The prior keeps the large slopes and loses almost all the small hazards:
+
+![Rough patch: truth and CTX prior](figures/rough_prior_vs_truth.png)
+
 ## Traversability
 Per cell: slope, roughness (RMS deviation from the local 3 × 3 mean), and step (largest jump to a neighbour that the local 3 × 3 plane doesn't explain). A cell is a hazard if any exceeds its limit: slope 30° and step 0.40 m (NASA's Perseverance rover page: drivers' tilt limit, climbable rock height); roughness 0.10 m (our assumption, with 0.05 and 0.20 as sensitivity runs). Cost = 1 + slope/30° + roughness/0.10 m, infinite on hazards.
+
+Hazard cells on the rough patch (`scripts/patch_stats.py`; the landing patch, [landing_hazards.png](figures/landing_hazards.png), is almost empty):
+
+![Rough patch: hazard cells](figures/rough_hazards.png)
 
 ## Planning
 A* on the belief's cost map, 8-connected; a move costs its length (1 or √2 cells) times the mean cost of the two cells. The octile-distance heuristic never overestimates because every cell costs at least 1, so A* finds the cheapest path on the belief. On the full 1 m grid one 1.4 km plan takes 1–2 s.
@@ -31,7 +39,7 @@ A* on the belief's cost map, 8-connected; a move costs its length (1 or √2 cel
 
 **Replanning.** By default the rover replans after every sensing update; with D* Lite that costs milliseconds. `replan_cost_rise` can instead make it replan only when its remaining route is blocked or has become costlier than believed at planning time by more than that amount (1 = one metre of flat, smooth ground); A* needs this to stay usable. If no route is left, the rover stops instead of driving into a hazard it knows about.
 
-**Cost of unseen ground.** Two options, both reported in the benchmark. `prior`: unseen cells keep the prior's cost. `bias_corrected`: the mean of (true cost − prior cost) over the drivable cells seen so far is added to every unseen cell, so that seen and unseen ground are compared fairly; without it the optimistic prior makes unseen ground look cheaper than anything the robots have looked at. The correction is re-applied whenever it drifts by more than 0.01, and uses only what the robots observed.
+**Cost of unseen ground.** Two options, both reported in the benchmark. `prior`: unseen cells keep the prior's cost. `bias_corrected`: the mean of (true cost − prior cost) over the drivable cells seen so far is added to every unseen cell, so that seen and unseen ground are compared fairly; without it the optimistic prior makes unseen ground look cheaper than anything the robots have looked at. This option was added after two demo routes showed scouting making routes costlier with the plain prior, before the benchmark was run. The correction is re-applied whenever it drifts by more than 0.01, and uses only what the robots observed.
 
 ## Helicopter
 Kinematic: a flight is a chain of straight legs at constant speed plus a fixed take-off and landing time. The battery is counted in seconds of flight (90 s when full) and a flight may cover at most 300 m; both are NASA's design figures for Ingenuity. The battery refills while the rover drives, one full charge per 200 rover steps, standing in for "one flight per Martian day". Speed (5 m/s), take-off and landing time (20 s) and the recharge rate are our assumptions.
@@ -44,10 +52,10 @@ Kinematic: a flight is a chain of straight legs at constant speed plus a fixed t
 ```
 until the rover reaches the goal or the step limit:
     rover senses nearby cells            -> belief update
-    if the helicopter can fly:
-        target = strategy.choose(belief, rover plan, helicopter)
-        fly, scan, land on a safe cell   -> belief update
     replan on the updated belief (D* Lite or A*)
+    if the helicopter's battery is full and a target is in reach:
+        fly to the target, scan, land on a known pad   -> belief update
+        replan again
     rover moves one cell; entering a true hazard is a risk event
 ```
 One simulation step = one cell move.
@@ -91,11 +99,14 @@ Scored on the truth for every mission (`metrics.py`), definitions fixed before a
 - **Mission failure:** the rover did not reach the goal. Reported separately.
 - Also recorded: flights and metres flown, steps, replans, whether the route entered an excluded area.
 
-Strategies are compared on the same start/goal pairs: the mean paired difference in route cost, as a percentage of the best route's cost, with a 95 % bootstrap confidence interval (`scripts/summarize_benchmark.py`).
+Strategies are compared on the same start/goal pairs: the mean paired difference in route cost, as a percentage of the best route's cost, with a 95 % bootstrap confidence interval (`scripts/summarize_benchmark.py`, figures by `scripts/plot_benchmark.py`).
+
+**Sensitivity runs** change one setting at a time (`configs/sensitivity.yaml`: roughness limit, landing slope, pad radius, scan width, starting uncertainty, simulated prior with three seeds, its block noise) on the rough patch and the first 15 pairs (`scripts/run_sensitivity.sh`). The pairs are always drawn with the baseline settings. They are reported separately from the main benchmark.
 
 ## Simplifications
 - Kinematic helicopter; energy is a simple function of flight time.
 - Mission time in simulation steps, not sols.
+- No route in the benchmark was blocked or led into a hazard, so it measures route cost only, not safety (see `RESULTS.md`).
 - Sensors are simulated: what the rover or a helicopter scan sees becomes exactly the truth. A real helicopter would build its terrain map from stereo images, with some height error.
 - Hazards come from slope/roughness/step limits on a 1 m map, not wheel–soil physics or the rover's real suspension. Rocks smaller than a 1 m cell don't exist in the simulation.
 - The detrended step reads a sharp ledge at half its height (the local plane absorbs the rest), so ledges count as step hazards only above 0.80 m; slope and roughness still see them.

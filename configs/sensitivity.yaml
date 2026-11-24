@@ -1,0 +1,14 @@
+# Sensitivity variants (plan in docs/REPORT_NOTES.md): each changes one factor of configs/default.yaml.
+# Run on the rough patch with the first 15 benchmark pairs: scripts/run_sensitivity.sh
+roughness_0.05: {traversability: {max_roughness_m: 0.05}}
+roughness_0.20: {traversability: {max_roughness_m: 0.20}}
+landing_slope_5: {helicopter: {max_landing_slope_deg: 5.0}}
+landing_slope_15: {helicopter: {max_landing_slope_deg: 15.0}}
+pad_radius_1: {helicopter: {pad_radius_m: 1.0}}
+pad_radius_5: {helicopter: {pad_radius_m: 5.0}}
+scan_20: {helicopter: {scan_radius_m: 20.0}}
+uncertainty_uniform: {prior: {uncertainty_mode: uniform}}
+simulated_seed0: {seed: 0, prior: {source: simulated}}
+simulated_seed1: {seed: 1, prior: {source: simulated}}
+simulated_seed2: {seed: 2, prior: {source: simulated}}
+block_noise_0.5: {seed: 0, prior: {source: simulated, block_sigma_m: 0.5}}   # compare with simulated_seed0

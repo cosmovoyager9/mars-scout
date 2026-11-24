@@ -27,7 +27,17 @@ Then convert each crop for the core library (heights + true pixel size; `marssco
 ## How the patches were chosen
 
 - **Landing:** by location only: centred near the Perseverance landing site (ground the real rover drove on).
-- **Rough:** by a fixed rule on the CTX DEM (below), so the choice doesn't depend on looking at images or on simulation results. Every 2 km window on a 500 m step (aligned with the landing patch, fully inside the HiRISE mosaic, fully valid, not overlapping the landing patch) is scored by the 95th-percentile slope after removing the window's best-fit plane. The pick is the window closest to the 90th percentile of all scores: clearly rough, but not the extreme windows dominated by one huge feature. The first version of the rule scored plain p95 slope; it was revised once, before rescoring, because its pick sat on one large regional slope. `python scripts/pick_rough_patch.py` reproduces the scores (`results/rough_patch_windows.csv`).
+- **Rough:** by a fixed rule on the CTX DEM (below), so the choice doesn't depend on looking at images or on simulation results. Every 2 km window on a 500 m step (aligned with the landing patch, fully inside the HiRISE mosaic, fully valid, not overlapping the landing patch) is scored by the 95th-percentile slope after removing the window's best-fit plane. The pick is the window closest to the 90th percentile of all scores: clearly rough, but not the extreme windows dominated by one huge feature. The first version of the rule scored plain p95 slope; it was revised once, before rescoring, because its pick sat on one large regional slope. `python scripts/pick_rough_patch.py` reproduces the scores (`results/rough_patch_windows.csv`) and the map below.
+
+![Candidate windows on the CTX DEM](figures/rough_patch_candidates.png)
+
+The grey box is the first rule's pick, which was rejected.
+
+The two patches as shaded relief (HiRISE, 1 m; `bash scripts/make_hillshades.sh`). Landing patch first, then the rough patch:
+
+![Landing patch, shaded relief](figures/landing_hillshade.png)
+
+![Rough patch, shaded relief](figures/rough_hillshade.png)
 
 ## Overview data for the rule and the prior: CTX DEM mosaic
 

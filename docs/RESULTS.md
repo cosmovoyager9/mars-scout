@@ -1,0 +1,121 @@
+# Results
+
+All numbers come from `scripts/summarize_benchmark.py` on runs made on 2026-11-24. The run folders (`results/`) are not in the repository; the commands at the end reproduce them. The runs are deterministic, so a rerun gives the same rows.
+
+The questions, metrics, start/goal pair rules, strategies and both planners were fixed in writing before the benchmark was run. Two things happened in between and should be known:
+
+- The bias-corrected planner was added after two hand-picked demo routes showed scouting making things worse with the plain planner. That was before any benchmark result, but it means the primary question was shaped by a first look at the effect.
+- A 2-pair test of the pipeline was looked at before the full run. Nothing was changed afterwards.
+
+## How to read the numbers
+
+For every start/goal pair, the route cost with a scouting strategy is compared with the route cost of the rover alone on the same pair, with the same planner. The difference is given in % of the cost of the best possible route for that pair (the route a rover knowing the true map would drive). **Negative = scouting made the route cheaper.** Brackets hold a 95 % bootstrap confidence interval (pairs resampled 10,000 times). If an interval includes 0, the data does not show an effect.
+
+"Bias-corrected" and "uncorrected" are the two ways the planner prices ground nobody has seen yet (see `DESIGN.md`).
+
+## Main benchmark
+
+50 start/goal pairs per patch, 600 missions. Every mission reached the goal and none entered a hazard, so no pair was left out.
+
+![Main benchmark](figures/benchmark_main.png)
+
+### Primary question: rough patch, bias-corrected planner
+
+| Strategy | Route cost against no helicopter | In cost units |
+|---|---|---|
+| fixed look-ahead | −0.71 % [−1.23, −0.14] | −12.9 |
+| uncertainty-driven | −0.60 % [−1.19, +0.02] | −11.3 |
+
+Scouting made routes slightly cheaper, by less than 1 % of the best route's cost. One interval just excludes 0 and the other just includes it, so I do not claim more than "a small benefit, at the edge of what 50 pairs can show". Without a helicopter the rover wasted only 4.27 % against the best route, so there was little to gain.
+
+### Secondary results
+
+Route cost against no helicopter:
+
+| Patch | Planner | Fixed look-ahead | Uncertainty-driven |
+|---|---|---|---|
+| rough | bias-corrected (primary) | −0.71 % [−1.23, −0.14] | −0.60 % [−1.19, +0.02] |
+| landing | bias-corrected | −0.41 % [−0.65, −0.16] | −0.54 % [−0.84, −0.23] |
+| rough | uncorrected | +0.67 % [+0.05, +1.35] | +0.70 % [+0.18, +1.30] |
+| landing | uncorrected | +0.61 % [+0.28, +0.96] | +0.71 % [+0.37, +1.05] |
+
+**Negative result:** with the uncorrected planner, scouting made routes costlier on both patches. My explanation, which I have not tested directly: the orbital prior cannot see metre-scale roughness, so unseen ground looks cheaper than any ground that has been scanned, and the rover detours away from the scanned strip.
+
+Uncertainty-driven against fixed look-ahead (bias-corrected): rough +0.11 % [−0.17, +0.41], landing −0.13 % [−0.29, +0.02]. **The two strategies cannot be told apart.** Choosing targets by uncertainty did not beat simply looking 150 m ahead.
+
+Bias-corrected against uncorrected planner, same strategy:
+
+| Patch | No helicopter | Fixed look-ahead | Uncertainty-driven |
+|---|---|---|---|
+| rough | −0.05 % [−0.39, +0.37] | −1.43 % [−1.94, −0.96] | −1.35 % [−1.95, −0.82] |
+| landing | −0.06 % [−0.19, +0.07] | −1.07 % [−1.42, −0.73] | −1.30 % [−1.67, −0.96] |
+
+The correction only matters when there is a helicopter.
+
+Means of the other metrics (none / fixed look-ahead / uncertainty-driven). No intervals were computed for these, so no differences are claimed:
+
+| Metric | Rough, bias-corrected | Rough, uncorrected | Landing, bias-corrected | Landing, uncorrected |
+|---|---|---|---|---|
+| Wasted cost (%) | 4.27 / 3.56 / 3.66 | 4.32 / 4.99 / 5.01 | 2.92 / 2.52 / 2.38 | 2.98 / 3.59 / 3.69 |
+| Wasted length (%) | 0.44 / 0.74 / 0.96 | 0.72 / 1.65 / 1.64 | −0.05 / 0.34 / 0.32 | −0.01 / 1.11 / 1.18 |
+| Risk exposure at 2/3 of a limit (m) | 70.3 / 63.8 / 66.1 | 67.1 / 74.1 / 74.5 | 0.33 / 0.42 / 0.22 | 0.39 / 0.24 / 0.48 |
+| Risk exposure at 1/2 (m) | 219.6 / 205.8 / 204.8 | 216.1 / 212.1 / 215.5 | 3.4 / 3.6 / 3.3 | 3.5 / 4.3 / 3.3 |
+| Risk exposure at 5/6 (m) | 13.8 / 13.0 / 13.6 | 12.6 / 15.8 / 16.1 | 0.05 / 0.07 / 0 | 0.07 / 0 / 0.06 |
+| Flights per mission | 0 / 10.6 / 9.1 | 0 / 10.6 / 9.5 | 0 / 12.2 / 10.2 | 0 / 12.5 / 10.9 |
+| Metres flown | 0 / 1,324 / 1,406 | 0 / 1,358 / 1,500 | 0 / 1,295 / 1,424 | 0 / 1,300 / 1,518 |
+
+- Wasted length can be slightly negative: the best route is best in cost, not in metres.
+- Failures: 0. Hazard entries: 0. **The benchmark therefore says nothing about whether scouting makes the rover safer**, only about route cost. The rover always saw hazards with its own cameras before reaching them.
+- On the rough patch one pair's routes crossed the area excluded as a possible DEM artefact (6 of 300 missions).
+
+## Sensitivity runs
+
+One setting changed at a time, rough patch only, the first 15 of the 50 pairs, 1,080 missions. All reached the goal with no hazard entries. These are reported separately from the main benchmark and are not pooled with it. With 15 pairs the intervals are wide, and there are 48 comparisons with no correction, so single intervals that exclude 0 should not be over-read.
+
+![Sensitivity runs](figures/benchmark_sensitivity.png)
+
+| Variant | Bias-corrected: fixed | Bias-corrected: uncertainty | Uncorrected: fixed | Uncorrected: uncertainty |
+|---|---|---|---|---|
+| baseline (first 15 pairs of the main run) | −0.80 [−2.01, +0.79] | −0.31 [−1.63, +1.32] | +0.74 [−0.25, +1.99] | +1.19 [+0.17, +2.55] |
+| roughness limit 0.05 m (baseline 0.10) | −1.36 [−2.55, −0.15] | −1.17 [−2.52, +0.25] | +0.70 [−0.36, +1.84] | +1.14 [−0.28, +2.57] |
+| roughness limit 0.20 m | −0.44 [−1.36, +0.56] | −0.40 [−1.24, +0.50] | +0.18 [−0.28, +0.60] | +0.46 [+0.01, +0.92] |
+| landing slope limit 5° (baseline 10°) | +0.66 [−0.94, +2.68] | −0.17 [−1.12, +1.05] | +0.27 [−0.73, +1.49] | +0.80 [−0.09, +1.90] |
+| landing slope limit 15° | −0.65 [−1.87, +0.79] | −0.77 [−2.07, +0.92] | +0.58 [−0.38, +1.66] | +0.66 [−0.32, +1.93] |
+| pad radius 1 m (baseline 2 m) | −0.49 [−1.77, +1.11] | −0.52 [−1.73, +1.02] | +0.70 [−0.25, +1.75] | +0.78 [−0.19, +1.97] |
+| pad radius 5 m | +0.18 [−0.94, +1.55] | −0.31 [−1.33, +1.02] | +1.71 [+0.23, +3.70] | +0.49 [−0.41, +1.65] |
+| scan half-width 20 m (baseline 10 m) | −1.75 [−2.83, −0.41] | −1.12 [−2.57, +0.65] | +1.10 [−0.07, +2.47] | +0.73 [−0.15, +1.60] |
+| uniform starting uncertainty | −0.80 [−2.01, +0.79] | −0.31 [−1.63, +1.32] | +0.74 [−0.25, +1.99] | +1.34 [+0.28, +2.70] |
+| simulated prior, seed 0 (baseline: real CTX) | −1.44 [−2.25, −0.70] | −0.75 [−1.46, −0.09] | +1.13 [+0.28, +2.02] | +1.43 [+0.72, +2.19] |
+| simulated prior, seed 1 | −1.00 [−1.67, −0.37] | −1.12 [−1.72, −0.57] | +0.46 [+0.01, +0.90] | +0.58 [+0.07, +1.15] |
+| simulated prior, seed 2 | −1.78 [−2.58, −1.02] | −1.32 [−1.85, −0.82] | +0.83 [+0.21, +1.39] | +0.66 [+0.10, +1.21] |
+| simulated prior, seed 0, block noise 0.5 m (baseline 0.02) | −1.54 [−2.58, −0.53] | −1.01 [−1.94, −0.01] | +0.90 [−0.11, +1.91] | +0.88 [−0.35, +2.10] |
+
+What I read from this:
+
+- The direction of the main result holds in 46 of 48 comparisons: scouting is costlier with the uncorrected planner in all 24, and cheaper with the bias-corrected planner in 22 of 24.
+- The two exceptions are fixed look-ahead with stricter landing rules (slope 5°, pad radius 5 m). There the helicopter found fewer places to land and flew about 7 times per mission instead of about 11. Both intervals include 0.
+- No variant is clearly different from the baseline: every interval overlaps the baseline's.
+- The simulated prior gives the same signs on all three seeds, so the result does not depend on using the real CTX map.
+- Uniform starting uncertainty changes almost nothing. Fixed look-ahead and the rover alone do not use uncertainty at all, so their rows equal the baseline.
+- The risk-exposure threshold (1/2, 2/3, 5/6 of a limit) is a re-scoring of the main run; see the table above.
+
+Choices made after the main result was seen but before any sensitivity run: block noise 0.5 m, three seeds for the simulated prior, both planners on every variant.
+
+## Limits
+
+- Scans and rover cameras see the terrain perfectly. A real helicopter would build its map from stereo images with height errors.
+- The effects are small (under 1 % of route cost in the main run) and the rover was never blocked or endangered in these missions, so the benchmark cannot show the cases where scouting should matter most: dead ends and hazards the rover finds late.
+- Two patches of one crater, 1–1.5 km routes, one helicopter model with several assumed numbers (speed, recharge rate, landing limits, scan width).
+- The truth (HiRISE) and the prior (CTX) maps are not fully independent: the HiRISE mosaic was fitted to the CTX one.
+- Sensitivity runs change one setting at a time and cannot show interactions.
+
+## Reproduce
+
+```bash
+python scripts/run_benchmark.py --name main            # 600 missions, about 40 minutes
+python scripts/summarize_benchmark.py --name main
+scripts/run_sensitivity.sh                             # 1,080 missions, about 1.5 hours
+python scripts/summarize_benchmark.py --name main --patches rough --pairs 15    # sensitivity baseline
+python scripts/summarize_benchmark.py --name sens_scan_20                       # one variant
+python scripts/plot_benchmark.py
+```

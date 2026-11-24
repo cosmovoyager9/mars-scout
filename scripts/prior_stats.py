@@ -34,7 +34,7 @@ def save_figure(name: str, truth: Truth, prior: Belief) -> None:
     axes[1, 1].imshow(prior.hazard, cmap="Greys", interpolation="nearest")
     axes[1, 1].set_title("CTX prior hazards")
     fig.suptitle(f"{name} patch: truth vs. prior")
-    fig.savefig(f"docs/figures/step6_prior_{name}.png", dpi=110)
+    fig.savefig(f"docs/figures/{name}_prior_vs_truth.png", dpi=110)
     plt.close(fig)
 
 

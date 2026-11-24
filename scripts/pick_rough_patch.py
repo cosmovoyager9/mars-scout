@@ -5,7 +5,7 @@ best-fit plane and score it by the 95th-percentile slope of what remains. The pi
 the window whose score is closest to the 90th percentile of all scores.
 
     bash scripts/fetch_ctx.sh          # once, ~90 MB
-    python scripts/pick_rough_patch.py # writes results/rough_patch_windows.csv
+    python scripts/pick_rough_patch.py # writes results/rough_patch_windows.csv and docs/figures/rough_patch_candidates.png
 """
 
 from __future__ import annotations
@@ -13,7 +13,13 @@ from __future__ import annotations
 import csv
 from pathlib import Path
 
+import matplotlib
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
 import numpy as np
+from matplotlib.colors import LightSource
+from matplotlib.patches import Rectangle
 
 from dem_io import map_m_to_deg, read_dem, slope_deg
 
@@ -24,6 +30,7 @@ LANDING = (4589825.0, 1094025.0)  # upper-left corner of the landing patch (map 
 WIN = 2000.0
 STEP = 500.0
 OUT_CSV = Path("results/rough_patch_windows.csv")
+OUT_MAP = Path("docs/figures/rough_patch_candidates.png")
 
 
 def remove_tilt(h: np.ndarray, cell_x: float, cell_y: float) -> np.ndarray:
@@ -92,6 +99,22 @@ def print_row(label: str, r: dict[str, float]) -> None:
           f"{r['relief_m']:>8.0f} {r['dist_landing_m'] / 1000:>7.1f}")
 
 
+def save_map(dem: np.ndarray, boxes: list[tuple[str, str, float, float]]) -> None:
+    """The CTX DEM as shaded relief with the named windows (label, colour, upper-left x, y) drawn on it."""
+    fig, ax = plt.subplots(figsize=(8, 8))
+    extent = (GRID_X0, GRID_X0 + CELL * dem.shape[1], GRID_Y0 - CELL * dem.shape[0], GRID_Y0)
+    ax.imshow(LightSource(azdeg=315, altdeg=45).hillshade(np.nan_to_num(dem, nan=np.nanmean(dem)), dx=CELL, dy=CELL),
+              cmap="gray", extent=extent)
+    for label, colour, x, y_top in boxes:
+        ax.add_patch(Rectangle((x, y_top - WIN), WIN, WIN, fill=False, edgecolor=colour, lw=2, label=label))
+    ax.set_title("CTX DEM around the landing site: candidate 2 km windows")
+    ax.set_xlabel("map x (m)")
+    ax.set_ylabel("map y (m)")
+    ax.legend(loc="upper right")
+    fig.tight_layout()
+    fig.savefig(OUT_MAP, dpi=110)
+
+
 def main() -> None:
     dem = read_dem(CTX_ON_GRID)
     dem[dem < -1e30] = np.nan  # NoData
@@ -112,9 +135,19 @@ def main() -> None:
     print(f"{'':<14} {'-projwin ulx uly lrx lry':>32}  {'lat,lon centre':>16} {'median':>7} {'p95':>6} "
           f"{'score':>9} {'relief m':>8} {'dist km':>7}")
     print_row("landing patch", landing)
-    for q in (75, 90, 97.5):
+    boxes = [("landing patch", "#2a78d6", *LANDING)]
+    for q, colour in ((75, "#eda100"), (90, "#e34948"), (97.5, "#eda100")):
         target = float(np.percentile(scores, q))
-        print_row(f"{q}th ({target:.2f})" + (" PICK" if q == 90 else ""), closest_to(candidates, target)[0])
+        pick = closest_to(candidates, target)[0]
+        print_row(f"{q}th ({target:.2f})" + (" PICK" if q == 90 else ""), pick)
+        label = "rough patch (90th percentile of scores)" if q == 90 else "75th and 97.5th percentile" if q == 75 else "_nolegend_"
+        boxes.append((label, colour, pick["ulx"], pick["uly"]))
+    # The original rule ranked windows by plain p95 slope; its pick sat on one large regional slope and was rejected.
+    plain = np.array([r["p95_deg"] for r in candidates])
+    first = min(candidates, key=lambda r: abs(r["p95_deg"] - np.percentile(plain, 90)))
+    print_row("first pick", first)
+    boxes.append(("first pick (original rule, rejected)", "#6b6a64", first["ulx"], first["uly"]))
+    save_map(dem, boxes)
 
     print("\nnext-closest to the 90th percentile (fallbacks if the pick fails the HiRISE check):")
     for k, r in enumerate(closest_to(candidates, float(np.percentile(scores, 90)))[1:4], start=2):

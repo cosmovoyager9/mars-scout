@@ -14,7 +14,7 @@ def test_flight_uses_battery_and_recharges_while_the_rover_drives() -> None:
     there_and_back = [(0, 100), (0, 50)]  # 150 m: 20 s + 150 / 5 = 50 s
     assert can_fly(heli, there_and_back, 1.0, HELI)
     fly(heli, there_and_back, 1.0, HELI)
-    assert heli.cell == (0, 50) and heli.battery_s == 40.0 and heli.flown_m == 150.0 and heli.flights == 1
+    assert heli.cell == (0, 50) and heli.battery_s == 40.0 and heli.flown_m == 150.0
 
     assert not can_fly(heli, [(0, 200)], 1.0, HELI)  # 150 m needs 50 s, only 40 s left
     for _ in range(200):

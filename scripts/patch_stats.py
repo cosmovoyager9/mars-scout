@@ -50,7 +50,7 @@ def save_figure(name: str, hazard: np.ndarray) -> None:
     ax.set_xlabel("column (m, east)")
     ax.set_ylabel("row (m, south)")
     fig.tight_layout()
-    fig.savefig(f"docs/figures/step5_hazard_{name}.png", dpi=150)
+    fig.savefig(f"docs/figures/{name}_hazards.png", dpi=150)
     plt.close(fig)
 
 

@@ -113,18 +113,17 @@ class Scout:
         radius = self.heli_cfg["scan_radius_m"] / cell_m
         if target is None:
             # Nothing worth scanning is in reach (typically the rover has driven on): hop after it instead.
-            landing = self.catch_up_pad(belief, plan, pads)
+            target = landing = self.catch_up_pad(belief, plan, pads)
             if landing is None:
                 return None
-            target = landing
-            changed = [reveal_along(belief, self.truth, [heli.cell, landing], radius)]
+            changed = reveal_along(belief, self.truth, [heli.cell, landing], radius)
         else:
-            changed = [reveal_along(belief, self.truth, [heli.cell, target], radius)]
+            changed = reveal_along(belief, self.truth, [heli.cell, target], radius)
             landing = pad_map(self.pads, belief, heli.cell, self.heli_cfg).pad_near(target)  # the scan may have found a nearer pad
-            changed.append(reveal_along(belief, self.truth, [target, landing], radius))
+            changed = np.concatenate([changed, reveal_along(belief, self.truth, [target, landing], radius)])
         self.flights.append([heli.cell, target, landing])
         fly(heli, [target, landing], cell_m, self.heli_cfg)
-        return np.concatenate(changed)
+        return changed
 
     def catch_up_pad(self, belief: Belief, plan: list[Cell], pads: PadMap) -> Cell | None:
         """A known pad in reach that is clearly closer to the first unseen cell of the rover's plan; None if there is none."""

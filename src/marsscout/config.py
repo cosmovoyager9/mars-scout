@@ -16,3 +16,12 @@ def load_config(path: str | Path, patch: str | None = None) -> dict[str, Any]:
     for section, values in cfg.pop("patches")[cfg["patch"]].items():
         cfg[section].update(values)
     return cfg
+
+
+def override(cfg: dict[str, Any], changes: dict[str, Any]) -> None:
+    """Change settings in place: a section's values are merged, anything else is replaced."""
+    for key, value in changes.items():
+        if isinstance(value, dict):
+            cfg[key].update(value)
+        else:
+            cfg[key] = value

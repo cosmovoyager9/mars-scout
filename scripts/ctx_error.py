@@ -52,8 +52,7 @@ def describe_error(label: str, error: np.ndarray) -> None:
         print(f"    {20 * lag:4d} m apart: RMS difference {np.sqrt(np.mean(diffs**2)):.2f} m, correlation {correlation:.2f}")
         if 20 * lag == 100:
             # White noise through a Gaussian filter of width w has correlation exp(-d^2 / (4 w^2)) at distance d.
-            width = 100 / (2 * np.sqrt(-np.log(correlation)))
-    print(f"    Gaussian filter width that gives the measured correlation at 100 m: {width:.0f} m")
+            print(f"    Gaussian filter width that gives this correlation: {100 / (2 * np.sqrt(-np.log(correlation))):.0f} m")
 
 
 def main() -> None:

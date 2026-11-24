@@ -33,16 +33,11 @@ def main() -> None:
     args = parser.parse_args()
 
     cfg = load_config(args.config, args.patch)
-    if args.replan_cost_rise is not None:
-        cfg["mission"]["replan_cost_rise"] = args.replan_cost_rise
-    if args.prior:
-        cfg["prior"]["source"] = args.prior
-    if args.strategy:
-        cfg["scouting"]["strategy"] = args.strategy
-    if args.unseen_cost:
-        cfg["mission"]["unseen_cost"] = args.unseen_cost
-    if args.planner:
-        cfg["mission"]["planner"] = args.planner
+    overrides = {("prior", "source"): args.prior, ("scouting", "strategy"): args.strategy, ("mission", "unseen_cost"): args.unseen_cost,
+                 ("mission", "planner"): args.planner, ("mission", "replan_cost_rise"): args.replan_cost_rise}
+    for (section, key), value in overrides.items():
+        if value is not None:
+            cfg[section][key] = value
     name = cfg["patch"]
 
     terrain = from_config(cfg["terrain"], cfg["seed"])

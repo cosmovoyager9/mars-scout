@@ -32,7 +32,6 @@ from marsscout.traversability import slope_deg, step_height_m
 class Helicopter:
     cell: Cell
     battery_s: float
-    flights: int = 0
     flown_m: float = 0.0
 
 
@@ -73,7 +72,6 @@ def fly(heli: Helicopter, waypoints: list[Cell], cell_m: float, heli_cfg: dict[s
     distance_m = route_length_m([heli.cell, *waypoints], cell_m)
     heli.battery_s -= flight_time_s(distance_m, heli_cfg)
     heli.flown_m += distance_m
-    heli.flights += 1
     heli.cell = waypoints[-1]
 
 
