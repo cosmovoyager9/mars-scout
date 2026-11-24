@@ -57,6 +57,16 @@ def search(cost: np.ndarray, start: int, goal: int) -> np.ndarray:
     return parent
 
 
+def path_cost(cost: np.ndarray, path: list[Cell]) -> float:
+    """Cost of driving along path, by the same rule A* minimises (inf if it crosses a blocked cell)."""
+    if len(path) < 2:
+        return 0.0
+    rows, cols = np.array(path).T
+    along = cost[rows, cols]
+    length = np.where((np.diff(rows) != 0) & (np.diff(cols) != 0), SQRT2, 1.0)
+    return float(np.sum(length * 0.5 * (along[:-1] + along[1:])))
+
+
 def astar(cost: np.ndarray, start: Cell, goal: Cell) -> list[Cell]:
     """Cheapest path from start to goal, both included; [] if the goal can't be reached.
 

@@ -25,3 +25,5 @@ mission:
   goal_m: [300.0, 1600.0]
   sensor_radius_m: 15.0      # our assumption for the rover's own cameras
   max_steps: 5000            # one step = one cell move
+  replan_cost_rise: 0.0      # replan when the route ahead got this much costlier than planned (1 = one metre of
+                             # flat ground); a blocked route always replans

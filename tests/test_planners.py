@@ -4,15 +4,7 @@ import numpy as np
 from scipy.sparse import lil_matrix
 from scipy.sparse.csgraph import dijkstra
 
-from marsscout.planners import astar
-
-
-def path_cost(cost: np.ndarray, path: list[tuple[int, int]]) -> float:
-    total = 0.0
-    for a, b in zip(path, path[1:]):
-        length = math.sqrt(2.0) if a[0] != b[0] and a[1] != b[1] else 1.0
-        total += length * 0.5 * (cost[a] + cost[b])
-    return total
+from marsscout.planners import astar, path_cost
 
 
 def reference_cost(cost: np.ndarray, start: tuple[int, int], goal: tuple[int, int]) -> float:
@@ -61,3 +53,11 @@ def test_unreachable_or_blocked_goal_gives_empty_path() -> None:
     cost = np.ones((5, 5))
     cost[4, 4] = np.inf
     assert astar(cost, (0, 0), (4, 4)) == []
+
+
+def test_path_cost() -> None:
+    cost = np.array([[1.0, 2.0], [4.0, 3.0]])
+    assert path_cost(cost, [(0, 0)]) == 0.0
+    assert np.isclose(path_cost(cost, [(0, 0), (0, 1), (1, 0)]), 1.5 + math.sqrt(2.0) * 3.0)
+    cost[0, 1] = np.inf
+    assert path_cost(cost, [(0, 0), (0, 1), (1, 0)]) == np.inf

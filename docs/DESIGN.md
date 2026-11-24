@@ -25,6 +25,8 @@ Per cell: slope, roughness (RMS deviation from the local 3 × 3 mean), and step 
 ## Planning
 A* on the belief's cost map, 8-connected; a move costs its length (1 or √2 cells) times the mean cost of the two cells. The octile-distance heuristic never overestimates because every cell costs at least 1, so A* finds the cheapest path on the belief. On the full 1 m grid one 1.4 km plan takes about 2 s.
 
+**Replanning.** The plan remembers what its remaining route was believed to cost. After each sensing update the rover re-adds that route's cost on the current belief and replans from where it stands if the route is blocked by a hazard, or has become costlier than planned by more than `replan_cost_rise` (in cost units; 1 = one metre of flat, smooth ground). If no route is left, the rover stops instead of driving into a hazard it knows about.
+
 ## Mission loop
 ```
 until the rover reaches the goal or the step limit:
@@ -32,7 +34,7 @@ until the rover reaches the goal or the step limit:
     if the helicopter can fly:
         target = strategy.choose(belief, rover plan, helicopter)
         fly, scan, land on a safe cell   -> belief update
-    if belief changed on the plan: replan (A* / D* Lite)
+    if the route ahead is now blocked or costlier than planned: replan (A* / D* Lite)
     rover moves one cell; entering a true hazard is a risk event
 ```
 One simulation step = one cell move.
@@ -43,8 +45,8 @@ One simulation step = one cell move.
 | `terrain` | DEM loading and resampling; synthetic test terrain |
 | `traversability` | Slope, roughness, step → cost and hazard maps |
 | `belief` | Prior, uncertainty, revealing true terrain, prior error rates |
-| `planners` | A* on the cost map (compiled with numba) |
-| `sim` | Mission loop and results |
+| `planners` | A* on the cost map (compiled with numba); cost of a path |
+| `sim` | Mission loop with replanning; results |
 | `plotting` | Top-down mission picture |
 | *planned:* `helicopter`, `scouting`, `metrics`; D* Lite in `planners` | Battery and landing; strategies; benchmark metrics; incremental replanning |
 | *planned:* `estimation`, `control` | EKF with wheel slip; pure pursuit vs. MPC |

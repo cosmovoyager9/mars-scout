@@ -1,29 +1,48 @@
-from marsscout.belief import Truth, make_prior
+import numpy as np
+
+from marsscout.belief import Belief, Truth
 from marsscout.sim import run_mission
-from marsscout.terrain import synthetic
+from marsscout.terrain import Terrain
 
-PRIOR = {"block_m": 8.0, "correlated_sigma_m": 0.5, "correlation_m": 10.0, "cell_sigma_m": 0.02,
-         "uncertainty_mode": "uniform"}
-TRAV = {"max_slope_deg": 30.0, "max_roughness_m": 0.1, "max_step_m": 0.4, "window_cells": 3}
-MISSION = {"start_m": [5.0, 5.0], "goal_m": [50.0, 30.0], "sensor_radius_m": 3.0, "max_steps": 500}
+MISSION = {"start_m": [5.0, 5.0], "goal_m": [50.0, 30.0], "sensor_radius_m": 3.0, "max_steps": 500,
+           "replan_cost_rise": 0.0}
 
 
-def test_mission_counts_risk_events_and_reveals_the_path() -> None:
-    terrain = synthetic(size=64, seed=0)
-    truth = Truth.from_terrain(terrain, TRAV)
-    truth.hazard[:] = False
-    truth.hazard[20:23, :] = True  # a band the belief doesn't know about, so every route crosses it
-    belief = make_prior(terrain, PRIOR, TRAV, seed=0)
+def flat_world(wall_cols: slice) -> tuple[Truth, Belief]:
+    """Flat ground with a hazard wall along row 20 that the belief doesn't know about."""
+    shape = (64, 64)
+    truth = Truth(Terrain(np.zeros(shape), 1.0), np.ones(shape), np.zeros(shape, dtype=bool))
+    truth.hazard[20, wall_cols] = True
+    truth.cost[20, wall_cols] = np.inf
+    belief = Belief(Terrain(np.zeros(shape), 1.0), np.ones(shape), np.ones(shape), np.zeros(shape, dtype=bool))
+    return truth, belief
 
+
+def test_rover_replans_around_a_wall_it_did_not_know() -> None:
+    truth, belief = flat_world(slice(0, 40))
     result = run_mission(truth, belief, MISSION)
-    assert result.reached_goal
-    assert result.risk_events >= 3
+    assert result.reached_goal and result.risk_events == 0 and result.replans >= 1
     assert all(max(abs(a[0] - b[0]), abs(a[1] - b[1])) == 1 for a, b in zip(result.path, result.path[1:]))
     assert all(belief.uncertainty[cell] == 0.0 for cell in result.path)
 
 
+def test_rover_stops_when_no_route_is_left() -> None:
+    truth, belief = flat_world(slice(None))
+    result = run_mission(truth, belief, MISSION)
+    assert not result.reached_goal and result.risk_events == 0
+
+
+def test_costlier_ground_triggers_a_replan_only_above_the_tolerance() -> None:
+    def replans(tolerance: float) -> int:
+        truth, belief = flat_world(slice(0, 0))
+        truth.cost[20:30, :] = 1.5  # 10 rows the belief thinks are cheaper; no way around
+        return run_mission(truth, belief, {**MISSION, "replan_cost_rise": tolerance}).replans
+
+    assert replans(0.0) >= 1
+    assert replans(100.0) == 0
+
+
 def test_mission_stops_at_max_steps() -> None:
-    terrain = synthetic(size=64, seed=0)
-    belief = make_prior(terrain, PRIOR, TRAV, seed=0)
-    result = run_mission(Truth.from_terrain(terrain, TRAV), belief, {**MISSION, "max_steps": 10})
+    truth, belief = flat_world(slice(0, 0))
+    result = run_mission(truth, belief, {**MISSION, "max_steps": 10})
     assert result.steps == 10 and not result.reached_goal
