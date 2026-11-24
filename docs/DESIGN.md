@@ -9,7 +9,7 @@ A rover drives from a start to a goal on a 1.9 × 2.0 km patch of Jezero crater 
 ## Truth vs. belief
 - **Truth:** the DEM. Only the simulator sees it.
 - **Belief:** what the team thinks the terrain is, with an uncertainty per cell (0 = seen up close, 1 = no information). The rover always plans on the belief.
-- The rover's cameras replace belief with truth within a small radius; helicopter scans do the same over a wider footprint far ahead. **Scouting only helps because belief ≠ truth.**
+- The rover's cameras replace belief with truth within a small radius; helicopter scans do the same over a wider footprint far ahead. Seen cells take the truth's cost and hazard directly (recomputing them from stitched truth/prior heights would put a fake cliff at the seam). **Scouting only helps because belief ≠ truth.**
 
 ### The prior (initial belief)
 1. **Lower resolution:** true heights averaged over 20 m blocks (the CTX orbital DEM's resolution), interpolated back to 1 m.
@@ -21,6 +21,9 @@ Fairness: the prior depends only on the terrain and a seed, never on start, goal
 
 ## Traversability
 Per cell: slope, roughness (RMS deviation from the local 3 × 3 mean), and step (largest jump to a neighbour that the local 3 × 3 plane doesn't explain). A cell is a hazard if any exceeds its limit: slope 30° and step 0.40 m (NASA's Perseverance rover page: drivers' tilt limit, climbable rock height); roughness 0.10 m (our assumption, with 0.05 and 0.20 as sensitivity runs). Cost = 1 + slope/30° + roughness/0.10 m, infinite on hazards.
+
+## Planning
+A* on the belief's cost map, 8-connected; a move costs its length (1 or √2 cells) times the mean cost of the two cells. The octile-distance heuristic never overestimates because every cell costs at least 1, so A* finds the cheapest path on the belief. On the full 1 m grid one 1.4 km plan takes about 2 s.
 
 ## Mission loop
 ```
@@ -40,9 +43,10 @@ One simulation step = one cell move.
 | `terrain` | DEM loading and resampling; synthetic test terrain |
 | `traversability` | Slope, roughness, step → cost and hazard maps |
 | `belief` | Prior, uncertainty, revealing true terrain, prior error rates |
+| `planners` | A* on the cost map (compiled with numba) |
 | `sim` | Mission loop and results |
 | `plotting` | Top-down mission picture |
-| *planned:* `planners`, `helicopter`, `scouting`, `metrics` | A*, D* Lite; battery and landing; strategies; benchmark metrics |
+| *planned:* `helicopter`, `scouting`, `metrics`; D* Lite in `planners` | Battery and landing; strategies; benchmark metrics; incremental replanning |
 | *planned:* `estimation`, `control` | EKF with wheel slip; pure pursuit vs. MPC |
 
 The ROS2 + Gazebo layer will import this library, never re-implement it.

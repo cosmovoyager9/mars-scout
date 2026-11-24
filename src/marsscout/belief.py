@@ -5,8 +5,9 @@ smooth (correlated) and per-cell height noise. It depends only on the truth terr
 and a seed, never on start, goal or routes, so every strategy gets the same prior.
 
 Uncertainty runs from 0 (seen up close) to 1 (no information). Sensing a patch copies
-true heights into the belief there, sets its uncertainty to 0, and recomputes cost
-and hazard around it.
+the truth's heights, cost and hazard into the belief there and sets its uncertainty to 0.
+Cost and hazard are copied, not recomputed from the belief's heights: the prior's height
+errors would turn the seam between seen and unseen ground into a fake cliff.
 """
 
 from __future__ import annotations
@@ -20,9 +21,15 @@ from scipy.ndimage import gaussian_filter, map_coordinates
 from marsscout.terrain import Terrain
 from marsscout.traversability import slope_deg, traversability_maps
 
-# Height changes reach cost/hazard up to 2 cells away (roughness filters twice; step uses
-# a 3 x 3 plane and then the neighbours), so local updates recompute a margin around the change.
-INFLUENCE_CELLS = 2
+@dataclass
+class Truth:
+    terrain: Terrain
+    cost: np.ndarray
+    hazard: np.ndarray
+
+    @classmethod
+    def from_terrain(cls, terrain: Terrain, trav_cfg: dict[str, Any]) -> Truth:
+        return cls(terrain, *traversability_maps(terrain, **trav_cfg))
 
 
 @dataclass
@@ -73,30 +80,23 @@ def make_prior(truth: Terrain, prior_cfg: dict[str, Any], trav_cfg: dict[str, An
     return Belief(terrain, uncertainty, cost, hazard)
 
 
-def reveal(belief: Belief, truth: Terrain, center: tuple[int, int], radius_cells: float, trav_cfg: dict[str, Any]) -> None:
-    """Copy true heights within radius_cells of center into the belief and update cost/hazard there."""
-    rows, cols = truth.shape
+def reveal(belief: Belief, truth: Truth, center: tuple[int, int], radius_cells: float) -> None:
+    """Show the belief the truth within radius_cells of center.
+
+    The copied cost and hazard were computed from true heights up to 2 cells beyond the
+    radius (the size of the traversability windows), so the sensor sees slightly further.
+    """
+    rows, cols = truth.terrain.shape
     r0, c0 = center
     reach = int(np.ceil(radius_cells))
-    top, bottom = max(0, r0 - reach), min(rows, r0 + reach + 1)
-    left, right = max(0, c0 - reach), min(cols, c0 + reach + 1)
-
-    rr, cc = np.mgrid[top:bottom, left:right]
+    box = (slice(max(0, r0 - reach), min(rows, r0 + reach + 1)), slice(max(0, c0 - reach), min(cols, c0 + reach + 1)))
+    rr, cc = np.mgrid[box]
     seen = (rr - r0) ** 2 + (cc - c0) ** 2 <= radius_cells**2
-    belief.terrain.height[top:bottom, left:right][seen] = truth.height[top:bottom, left:right][seen]
-    belief.uncertainty[top:bottom, left:right][seen] = 0.0
 
-    # Recompute on a window with twice the margin, keep only the inner part, so edge effects
-    # of the window never reach the cells we write back.
-    out = (slice(max(0, top - INFLUENCE_CELLS), min(rows, bottom + INFLUENCE_CELLS)),
-           slice(max(0, left - INFLUENCE_CELLS), min(cols, right + INFLUENCE_CELLS)))
-    win = (slice(max(0, top - 2 * INFLUENCE_CELLS), min(rows, bottom + 2 * INFLUENCE_CELLS)),
-           slice(max(0, left - 2 * INFLUENCE_CELLS), min(cols, right + 2 * INFLUENCE_CELLS)))
-    cost, hazard = traversability_maps(Terrain(belief.terrain.height[win], truth.cell_m), **trav_cfg)
-    inner = (slice(out[0].start - win[0].start, out[0].stop - win[0].start),
-             slice(out[1].start - win[1].start, out[1].stop - win[1].start))
-    belief.cost[out] = cost[inner]
-    belief.hazard[out] = hazard[inner]
+    belief.terrain.height[box][seen] = truth.terrain.height[box][seen]
+    belief.cost[box][seen] = truth.cost[box][seen]
+    belief.hazard[box][seen] = truth.hazard[box][seen]
+    belief.uncertainty[box][seen] = 0.0
 
 
 def prior_error_rates(prior_hazard: np.ndarray, truth_hazard: np.ndarray) -> dict[str, float]:

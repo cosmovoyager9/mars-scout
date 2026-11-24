@@ -2,7 +2,7 @@ import inspect
 
 import numpy as np
 
-from marsscout.belief import block_average, make_prior, prior_error_rates, reveal
+from marsscout.belief import Belief, Truth, block_average, make_prior, prior_error_rates, reveal
 from marsscout.terrain import Terrain, synthetic
 from marsscout.traversability import traversability_maps
 
@@ -30,16 +30,28 @@ def test_prior_is_route_blind_and_seeded() -> None:
     assert ((a.uncertainty >= 0.5) & (a.uncertainty <= 1.0)).all()
 
 
-def test_reveal_matches_a_full_recompute() -> None:
-    truth = synthetic(size=64, seed=3)
-    belief = make_prior(truth, PRIOR, TRAV, seed=0)
-    reveal(belief, truth, center=(5, 30), radius_cells=6.0, trav_cfg=TRAV)
+def test_reveal_copies_the_truth_inside_the_radius_only() -> None:
+    terrain = synthetic(size=64, seed=3)
+    truth = Truth.from_terrain(terrain, TRAV)
+    belief = make_prior(terrain, PRIOR, TRAV, seed=0)
+    before = belief.cost.copy()
+    reveal(belief, truth, center=(5, 30), radius_cells=6.0)
 
-    assert belief.uncertainty[5, 30] == 0.0 and belief.uncertainty[5, 37] > 0.0
-    assert belief.terrain.height[5, 30] == truth.height[5, 30]
-    cost, hazard = traversability_maps(Terrain(belief.terrain.height, truth.cell_m), **TRAV)
-    assert np.array_equal(hazard, belief.hazard)
-    assert np.allclose(cost, belief.cost)
+    inside, outside = (5, 36), (5, 37)
+    assert belief.uncertainty[inside] == 0.0 and belief.uncertainty[outside] > 0.0
+    assert belief.terrain.height[inside] == terrain.height[inside]
+    assert belief.cost[inside] == truth.cost[inside] and belief.hazard[inside] == truth.hazard[inside]
+    assert belief.cost[outside] == before[outside]
+
+
+def test_reveal_leaves_no_seam() -> None:
+    # Regression: recomputing hazards on mixed truth/prior heights turned the edge of the
+    # seen area into a fake cliff. Here the prior is flat ground believed 3 m too high.
+    truth = Truth.from_terrain(Terrain(np.zeros((60, 60)), 1.0), TRAV)
+    prior_terrain = Terrain(np.full((60, 60), 3.0), 1.0)
+    belief = Belief(prior_terrain, np.ones((60, 60)), *traversability_maps(prior_terrain, **TRAV))
+    reveal(belief, truth, center=(30, 30), radius_cells=10.0)
+    assert not belief.hazard.any()
 
 
 def test_error_rates() -> None:
