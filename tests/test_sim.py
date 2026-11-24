@@ -9,7 +9,8 @@ from marsscout.sim import MissionResult, run_mission
 from marsscout.terrain import Terrain
 
 MISSION = {"start_m": [5.0, 5.0], "goal_m": [50.0, 30.0], "sensor_radius_m": 3.0, "max_steps": 500,
-           "planner": "astar", "replan_cost_rise": 0.0}
+           "planner": "astar", "replan_cost_rise": 0.0,
+           "unseen_cost": "prior", "bias_tolerance": 0.01}
 HELI = {"max_flight_s": 90.0, "max_range_m": 40.0, "speed_m_s": 5.0, "takeoff_landing_s": 20.0, "recharge_steps": 10,
         "max_landing_slope_deg": 10.0, "max_landing_step_m": 0.13, "pad_radius_m": 2.0, "scan_radius_m": 4.0}
 
@@ -90,3 +91,11 @@ def test_scouting_keeps_the_rover_out_of_a_dead_end(strategy: str) -> None:
     truth, alone = pocket_mission("none")
     _, scouted = pocket_mission(strategy)
     assert path_cost(truth.cost, scouted.path) < 0.8 * path_cost(truth.cost, alone.path)
+
+
+def test_bias_correction_learns_that_unseen_ground_costs_more_than_the_prior_says() -> None:
+    truth, belief = flat_world(slice(0, 0))
+    truth.cost[:] = 1.5  # the belief says 1.0 everywhere
+    result = run_mission(truth, belief, config(unseen_cost="bias_corrected", max_steps=5))
+    assert result.bias_updates == 1  # the first look is enough; later looks agree with it
+    assert np.allclose(belief.cost, 1.5)

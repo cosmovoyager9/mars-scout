@@ -2,7 +2,7 @@ import inspect
 
 import numpy as np
 
-from marsscout.belief import Belief, Truth, block_means, make_prior, prior_error_rates, prior_from_config, reveal, upsample
+from marsscout.belief import Belief, CostBias, Truth, block_means, make_prior, prior_error_rates, prior_from_config, reveal, upsample
 from marsscout.terrain import Terrain, synthetic
 from marsscout.traversability import roughness_m, traversability_maps
 
@@ -75,3 +75,16 @@ def test_error_rates() -> None:
     prior = np.array([True, False, True, False])
     rates = prior_error_rates(prior, truth)
     assert rates["missed_rate"] == 0.5 and rates["false_rate"] == 0.5
+
+
+def test_cost_bias_ignores_hazards_and_leaves_seen_cells_alone() -> None:
+    shape = (20, 20)
+    truth = Truth(Terrain(np.zeros(shape), 1.0), np.full(shape, 1.4), np.zeros(shape, dtype=bool))
+    truth.cost[5, 5], truth.hazard[5, 5] = np.inf, True
+    belief = Belief(Terrain(np.zeros(shape), 1.0), np.ones(shape), np.ones(shape), np.zeros(shape, dtype=bool))
+    belief.cost[15, 15] = np.inf  # a hazard the prior believes in, far from what is seen
+    bias = CostBias(belief)
+    bias.observe(belief, reveal(belief, truth, center=(5, 5), radius_cells=3.0))
+    bias.apply(belief)
+    assert np.isclose(bias.applied, 0.4)
+    assert np.isclose(belief.cost[0, 19], 1.4) and belief.cost[5, 6] == 1.4 and np.isinf(belief.cost[5, 5]) and np.isinf(belief.cost[15, 15])

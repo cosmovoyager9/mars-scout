@@ -26,6 +26,9 @@ mission:
   goal_m: [300.0, 1600.0]
   sensor_radius_m: 15.0      # our assumption for the rover's own cameras
   max_steps: 5000            # one step = one cell move
+  unseen_cost: prior         # prior: plan on the prior's cost as it is | bias_corrected: add the mean (true - prior)
+                             # cost of the cells seen so far to all unseen cells
+  bias_tolerance: 0.01       # bias_corrected: re-estimate when the correction has drifted by this much (cost units)
   planner: dstar_lite        # dstar_lite | astar (same routes; dstar_lite reuses its earlier search)
   replan_cost_rise: -.inf    # -.inf: replan at every step. A number: replan only when the route ahead got that
                              # much costlier than planned (1 = one metre of flat ground) or is blocked
@@ -46,6 +49,17 @@ scouting:
   lookahead_m: 150.0         # our assumption (fixed_lookahead): how far ahead of the rover, along its plan, to look
   candidate_spacing_m: 10.0  # spacing of the plan points considered as flight targets
 
+benchmark:                   # rules fixed in docs/REPORT_NOTES.md before any run
+  pairs_seed: 2026
+  pairs: 50                  # start/goal pairs per patch, the same for every strategy and planner
+  sensitivity_pairs: 15      # the first 15 of them
+  min_distance_m: 1000.0     # straight-line distance between start and goal
+  max_distance_m: 1500.0
+  clear_radius_m: 5.0        # our assumption: no true hazard this close to a start or goal
+  exclude_boxes: []          # [row0, row1, col0, col1] areas where no start or goal may lie; set per patch
+  strategies: [none, fixed_lookahead, uncertainty_driven]
+  unseen_costs: [prior, bias_corrected]
+
 # Per-patch settings, merged into the sections above. The simulated prior's smooth noise is measured
 # from the real CTX DEM minus HiRISE smoothed over 100 m on each patch (python scripts/ctx_error.py):
 # spread after removing the mean offset, and the Gaussian filter width that reproduces the measured
@@ -57,3 +71,4 @@ patches:
   rough:
     terrain: {dem_file: data/processed/jezero_rough.npz}
     prior: {ctx_file: data/processed/jezero_rough_ctx.npz, correlated_sigma_m: 2.64, correlation_m: 74.0}
+    benchmark: {exclude_boxes: [[700, 1100, 0, 250]]}   # possible DTM artefact strip

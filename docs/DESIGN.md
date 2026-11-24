@@ -31,6 +31,8 @@ A* on the belief's cost map, 8-connected; a move costs its length (1 or √2 cel
 
 **Replanning.** By default the rover replans after every sensing update; with D* Lite that costs milliseconds. `replan_cost_rise` can instead make it replan only when its remaining route is blocked or has become costlier than believed at planning time by more than that amount (1 = one metre of flat, smooth ground); A* needs this to stay usable. If no route is left, the rover stops instead of driving into a hazard it knows about.
 
+**Cost of unseen ground.** Two options, both reported in the benchmark. `prior`: unseen cells keep the prior's cost. `bias_corrected`: the mean of (true cost − prior cost) over the drivable cells seen so far is added to every unseen cell, so that seen and unseen ground are compared fairly; without it the optimistic prior makes unseen ground look cheaper than anything the robots have looked at. The correction is re-applied whenever it drifts by more than 0.01, and uses only what the robots observed.
+
 ## Helicopter
 Kinematic: a flight is a chain of straight legs at constant speed plus a fixed take-off and landing time. The battery is counted in seconds of flight (90 s when full) and a flight may cover at most 300 m; both are NASA's design figures for Ingenuity. The battery refills while the rover drives, one full charge per 200 rover steps, standing in for "one flight per Martian day". Speed (5 m/s), take-off and landing time (20 s) and the recharge rate are our assumptions.
 
@@ -61,6 +63,7 @@ One simulation step = one cell move.
 | `plotting` | Top-down mission picture |
 | `helicopter` | Battery, flight range and time, safe landing pads, scans along a flight |
 | `scouting` | Flight targets for each strategy, landing choice, catch-up flights |
+| `benchmark` | Start/goal pairs drawn by fixed rules; a fresh belief per mission |
 | *planned:* `metrics` | Benchmark metrics |
 | *planned:* `estimation`, `control` | EKF with wheel slip; pure pursuit vs. MPC |
 
@@ -76,6 +79,9 @@ Rules shared by both, so that only the choice of target differs:
 - A target is accepted only if a pad known before take-off is within reach afterwards; pads found by the scan can only shorten the landing leg.
 - A flight must pass over some unseen part of the plan. If no such target is in reach, the helicopter hops to a known pad nearer the unseen part of the plan, so the rover cannot leave it behind.
 - After a flight the rover replans at once.
+
+## Benchmark
+Every strategy and both planning options run on the same 50 start/goal pairs per patch (15 for sensitivity runs), drawn with a fixed seed by rules fixed in advance: both ends at least 5 m from any true hazard, 1–1.5 km apart, connected by a hazard-free route on the true map, and outside the possible artefact strip on the rough patch. `scripts/run_benchmark.py` runs the missions one at a time, writes one CSV row and the driven route per mission, and skips missions already done when restarted.
 
 ## Metrics
 Success, traverse time (steps), path length, risk events, helicopter flights, replans; aggregated over seeds with confidence intervals.

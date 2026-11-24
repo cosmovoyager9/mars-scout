@@ -4,7 +4,7 @@ Active aerial scouting for a Mars helicopter + rover team, simulated on real Jez
 A helicopter scouts ahead so the rover reaches its goal faster and with fewer risky events.
 Design: [`docs/DESIGN.md`](docs/DESIGN.md). Data sources and licenses: [`docs/DATA.md`](docs/DATA.md).
 
-Work in progress: terrain, traversability, belief, A* and D* Lite planners, a mission loop with replanning, the helicopter and three scouting strategies are done; the benchmark comes next.
+Work in progress: terrain, traversability, belief, A* and D* Lite planners, a mission loop with replanning, the helicopter, three scouting strategies and the benchmark runner are done; metrics and the full benchmark come next.
 
 ## Setup
 
@@ -29,6 +29,7 @@ python scripts/prepare_ctx_prior.py    # the rover's prior for both patches (nee
 ```bash
 python scripts/run_mission.py --patch landing   # one mission, picture in results/
 python scripts/run_mission.py --patch rough --strategy uncertainty_driven   # with helicopter scouting
+python scripts/run_benchmark.py --name main     # all pairs x strategies x planners, one at a time (about 2 hours)
 python scripts/patch_stats.py                   # slope and hazard statistics per patch
 python scripts/prior_stats.py                   # how wrong the prior is (real CTX and simulated)
 python scripts/ctx_error.py                     # how wrong the real CTX DEM is (needs fetch_ctx.sh)

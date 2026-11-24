@@ -104,7 +104,7 @@ def prior_from_config(truth: Terrain, prior_cfg: dict[str, Any], trav_cfg: dict[
 
 
 def reveal(belief: Belief, truth: Truth, center: tuple[int, int], radius_cells: float) -> np.ndarray:
-    """Show the belief the truth within radius_cells of center; return the cells (flat indices) whose cost changed.
+    """Show the belief the truth within radius_cells of center; return the newly seen cells (flat indices).
 
     The copied cost and hazard were computed from true heights up to 2 cells beyond the
     radius (the size of the traversability windows), so the sensor sees slightly further.
@@ -115,24 +115,56 @@ def reveal(belief: Belief, truth: Truth, center: tuple[int, int], radius_cells: 
     box = (slice(max(0, r0 - reach), min(rows, r0 + reach + 1)), slice(max(0, c0 - reach), min(cols, c0 + reach + 1)))
     rr, cc = np.mgrid[box]
     seen = (rr - r0) ** 2 + (cc - c0) ** 2 <= radius_cells**2
-    changed = seen & (belief.cost[box] != truth.cost[box])
+    new = seen & (belief.uncertainty[box] > 0.0)
 
     belief.terrain.height[box][seen] = truth.terrain.height[box][seen]
     belief.cost[box][seen] = truth.cost[box][seen]
     belief.hazard[box][seen] = truth.hazard[box][seen]
     belief.uncertainty[box][seen] = 0.0
-    return rr[changed] * cols + cc[changed]
+    return rr[new] * cols + cc[new]
 
 
 def reveal_along(belief: Belief, truth: Truth, route: list[tuple[int, int]], radius_cells: float) -> np.ndarray:
     """Reveal a swath of the given half-width along straight legs between the route's cells (an aerial scan)."""
-    changed = [reveal(belief, truth, route[0], radius_cells)]
+    new = [reveal(belief, truth, route[0], radius_cells)]
     for a, b in zip(route, route[1:]):
         samples = int(np.ceil(np.hypot(b[0] - a[0], b[1] - a[1]) / (radius_cells / 2)))  # overlapping circles leave no gaps
         for t in np.arange(1, samples + 1) / max(samples, 1):
             center = (round(a[0] + t * (b[0] - a[0])), round(a[1] + t * (b[1] - a[1])))
-            changed.append(reveal(belief, truth, center, radius_cells))
-    return np.concatenate(changed)
+            new.append(reveal(belief, truth, center, radius_cells))
+    return np.concatenate(new)
+
+
+class CostBias:
+    """Corrects the prior's cost on unseen ground by what the robots have learned so far.
+
+    The prior cannot see metre-scale roughness, so it believes ground is cheaper than it is,
+    and a planner then prefers unseen ground over ground it has seen. Here every newly seen
+    drivable cell adds one sample of (true cost - prior cost); their mean is added to the
+    prior cost of all unseen cells. Only the robots' own observations are used. Hazards are
+    not predicted: the estimate is the expected cost of drivable ground.
+    """
+
+    def __init__(self, belief: Belief) -> None:
+        self.prior_cost = belief.cost.copy()
+        self.total = 0.0
+        self.count = 0
+        self.applied = 0.0  # the offset currently in the belief
+
+    def observe(self, belief: Belief, newly_seen: np.ndarray) -> None:
+        gap = belief.cost.flat[newly_seen] - self.prior_cost.flat[newly_seen]
+        gap = gap[np.isfinite(gap)]  # hazards (in the truth or the prior) carry no cost information
+        self.total += float(gap.sum())
+        self.count += gap.size
+
+    def estimate(self) -> float:
+        return self.total / self.count if self.count else 0.0
+
+    def apply(self, belief: Belief) -> None:
+        """Rewrite the cost of every unseen cell with the current estimate (never below 1, the planners' floor)."""
+        self.applied = self.estimate()
+        unseen = belief.uncertainty > 0.0
+        belief.cost[unseen] = np.maximum(1.0, self.prior_cost[unseen] + self.applied)
 
 
 def prior_error_rates(prior_hazard: np.ndarray, truth_hazard: np.ndarray) -> dict[str, float]:

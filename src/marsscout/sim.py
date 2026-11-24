@@ -14,7 +14,9 @@ import time
 from dataclasses import dataclass, field
 from typing import Any
 
-from marsscout.belief import Belief, Truth, reveal
+import numpy as np
+
+from marsscout.belief import Belief, CostBias, Truth, reveal
 from marsscout.planners import PLANNERS, Cell, path_cost
 from marsscout.scouting import Scout
 
@@ -24,14 +26,19 @@ class MissionResult:
     path: list[Cell] = field(default_factory=list)
     reached_goal: bool = False
     risk_events: int = 0
-    replans: int = 0  # planner calls after the first plan
+    plans: int = 0  # planner calls, including the first
     planning_s: float = 0.0  # wall time of all planner calls (for D* Lite: including its map updates)
     flights: list[list[Cell]] = field(default_factory=list)  # per flight: take-off, target, landing
     flown_m: float = 0.0
+    bias_updates: int = 0  # times the cost of unseen ground was re-estimated (bias-corrected planning only)
 
     @property
     def steps(self) -> int:
         return len(self.path) - 1
+
+    @property
+    def replans(self) -> int:
+        return max(self.plans - 1, 0)
 
 
 def to_cell(point_m: list[float], cell_m: float) -> Cell:
@@ -47,22 +54,35 @@ def run_mission(truth: Truth, belief: Belief, cfg: dict[str, Any]) -> MissionRes
 
     planner = PLANNERS[mission["planner"]](belief.cost, goal)
     scout = Scout(truth, start, cfg) if cfg["scouting"]["strategy"] != "none" else None
+    bias = CostBias(belief) if mission["unseen_cost"] == "bias_corrected" else None
     result = MissionResult(path=[start])
     plan: list[Cell] = []  # remaining route, starting at the rover's cell
     planned_cost = 0.0  # what the remaining route was believed to cost when it was planned
+
+    def learn(newly_seen: np.ndarray) -> None:
+        """Pass newly seen cells to the planner; with bias correction, re-estimate unseen ground when it has drifted."""
+        nonlocal planner, plan
+        planner.update(newly_seen)
+        if bias:
+            bias.observe(belief, newly_seen)
+            if abs(bias.estimate() - bias.applied) > mission["bias_tolerance"]:
+                bias.apply(belief)
+                result.bias_updates += 1
+                planner = PLANNERS[mission["planner"]](belief.cost, goal)  # every unseen cell changed: start afresh
+                plan = []
 
     def replan() -> bool:
         nonlocal plan, planned_cost
         tic = time.perf_counter()
         new_plan = planner.plan(result.path[-1])
         result.planning_s += time.perf_counter() - tic
-        result.replans += bool(plan)
+        result.plans += 1
         plan = new_plan
         planned_cost = path_cost(belief.cost, plan)
         return bool(plan)
 
     while result.path[-1] != goal and result.steps < mission["max_steps"]:
-        planner.update(reveal(belief, truth, result.path[-1], sensor_cells))
+        learn(reveal(belief, truth, result.path[-1], sensor_cells))
         believed_cost = path_cost(belief.cost, plan)
         stale = not plan or not math.isfinite(believed_cost) or believed_cost - planned_cost > mission["replan_cost_rise"]
         if stale and not replan():
@@ -71,7 +91,7 @@ def run_mission(truth: Truth, belief: Belief, cfg: dict[str, Any]) -> MissionRes
         if scout:
             scanned = scout.step(belief, plan)
             if scanned is not None:
-                planner.update(scanned)
+                learn(scanned)
                 if not replan():
                     break
 

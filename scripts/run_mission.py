@@ -26,6 +26,7 @@ def main() -> None:
     parser.add_argument("--patch", choices=["landing", "rough"], help="override the config's patch")
     parser.add_argument("--prior", choices=["ctx", "simulated"], help="override prior.source")
     parser.add_argument("--strategy", choices=["none", "fixed_lookahead", "uncertainty_driven"], help="override scouting.strategy")
+    parser.add_argument("--unseen-cost", choices=["prior", "bias_corrected"], help="override mission.unseen_cost")
     parser.add_argument("--planner", choices=["astar", "dstar_lite"], help="override mission.planner")
     parser.add_argument("--replan-cost-rise", type=float, help="override mission.replan_cost_rise (inf: only when blocked)")
     parser.add_argument("--out", help="picture file (default results/mission_<patch>.png)")
@@ -38,6 +39,8 @@ def main() -> None:
         cfg["prior"]["source"] = args.prior
     if args.strategy:
         cfg["scouting"]["strategy"] = args.strategy
+    if args.unseen_cost:
+        cfg["mission"]["unseen_cost"] = args.unseen_cost
     if args.planner:
         cfg["mission"]["planner"] = args.planner
     name = cfg["patch"]
@@ -50,9 +53,9 @@ def main() -> None:
     print(f"reached goal: {result.reached_goal}, steps: {result.steps}, risk events: {result.risk_events}, "
           f"true path cost: {path_cost(truth.cost, result.path):.1f}, "
           f"replans: {result.replans}, planning time: {result.planning_s:.1f} s, "
-          f"flights: {len(result.flights)}, flown: {result.flown_m:.0f} m")
+          f"flights: {len(result.flights)}, flown: {result.flown_m:.0f} m, bias updates: {result.bias_updates}")
     out = args.out or f"results/mission_{name}.png"
-    title = (f"{name}, scouting {cfg['scouting']['strategy']}: {result.steps} steps, "
+    title = (f"{name}, scouting {cfg['scouting']['strategy']}, unseen cost {cfg['mission']['unseen_cost']}: {result.steps} steps, "
              f"{len(result.flights)} flights, {result.risk_events} risk events")
     plot_mission(truth, belief, result, title).savefig(out, dpi=120)
     print(f"saved {out}")
