@@ -1,11 +1,11 @@
 import numpy as np
 
 from marsscout.belief import Belief, Truth, reveal
-from marsscout.helicopter import Helicopter, can_fly, fly, known_pads, recharge, safe_pads
+from marsscout.helicopter import Helicopter, can_fly, fly, known_pads, recharge, safe_pads, scan
 from marsscout.terrain import Terrain
 
 HELI = {"max_flight_s": 90.0, "max_range_m": 300.0, "speed_m_s": 5.0, "takeoff_landing_s": 20.0, "recharge_steps": 200,
-        "max_landing_slope_deg": 10.0, "max_landing_step_m": 0.13, "pad_radius_m": 2.0}
+        "max_landing_slope_deg": 10.0, "max_landing_step_m": 0.13, "pad_radius_m": 2.0, "scan_radius_m": 4.0}
 TRAV = {"max_slope_deg": 30.0, "max_roughness_m": 0.1, "max_step_m": 0.4, "window_cells": 3}
 
 
@@ -42,3 +42,20 @@ def test_pads_need_gentle_ground_all_around_and_must_have_been_seen() -> None:
     reveal(belief, truth, center=(30, 10), radius_cells=5.0)
     known = known_pads(pads, belief, HELI)
     assert known[30, 10] and known[30, 13] and not known[30, 14]  # 3 + 2 = 5: the pad just fits in the seen circle
+
+
+def test_scan_reveals_a_strip_under_the_flight_and_makes_its_pads_known() -> None:
+    shape = (60, 80)
+    truth = Truth(Terrain(np.zeros(shape), 1.0), np.full(shape, 1.5), np.zeros(shape, dtype=bool))
+    belief = Belief(Terrain(np.zeros(shape), 1.0), np.ones(shape), np.ones(shape), np.zeros(shape, dtype=bool))
+    heli = Helicopter(cell=(10, 10), battery_s=90.0)
+    waypoints = [(10, 60), (40, 60)]
+
+    changed = scan(heli, waypoints, belief, truth, HELI)
+    seen = belief.uncertainty == 0.0
+    assert seen[10, 10:61].all() and seen[10:41, 60].all()  # under both legs
+    assert seen[13, 35] and seen[25, 57] and not seen[16, 35] and not seen[25, 54]  # 4 m to each side, not more
+    assert np.array_equal(np.sort(changed), np.flatnonzero(seen))  # every revealed cell reported once (cost 1 -> 1.5)
+
+    known = known_pads(safe_pads(truth, HELI), belief, HELI)
+    assert known[40, 60] and not known[45, 60]  # it can land at the end of its own scan, not beyond it

@@ -13,7 +13,7 @@ A rover drives from a start to a goal on a 1.9 × 2.0 km patch of Jezero crater 
 
 ### The prior (initial belief)
 1. **Lower resolution:** true heights averaged over 20 m blocks (the CTX orbital DEM's resolution), interpolated back to 1 m.
-2. **Noise:** smooth, spatially correlated height error plus a small independent error per 20 m block. All noise is at the prior's own resolution: noise per 1 m cell would be read as roughness that orbital data cannot see. Noise levels are our assumptions. Because averaging removes metre-scale roughness, the prior believes the ground is cheaper to drive than it is.
+2. **Noise:** smooth, spatially correlated height error plus a small independent error per 20 m block. All noise is at the prior's own resolution: noise per 1 m cell would be read as roughness that orbital data cannot see. The smooth error's size and width are measured per patch from the real CTX DEM minus HiRISE (`scripts/ctx_error.py`: 2.14 m over 62 m on the landing patch, 2.97 m over 66 m on the rough patch); the per-block error (0.02 m) is our assumption. Because averaging removes metre-scale roughness, the prior believes the ground is cheaper to drive than it is.
 3. The same traversability function turns these heights into the prior's cost and hazard maps.
 4. **Uncertainty:** `terrain_aware` (default: 0.5 on flat prior ground, rising to 1 at the slope limit) or `uniform` (1 everywhere). `terrain_aware` gives the uncertainty-driven strategy a head start; both are compared.
 
@@ -32,7 +32,9 @@ A* on the belief's cost map, 8-connected; a move costs its length (1 or √2 cel
 ## Helicopter
 Kinematic: a flight is a chain of straight legs at constant speed plus a fixed take-off and landing time. The battery is counted in seconds of flight (90 s when full) and a flight may cover at most 300 m; both are NASA's design figures for Ingenuity. The battery refills while the rover drives, one full charge per 200 rover steps, standing in for "one flight per Martian day". Speed (5 m/s), take-off and landing time (20 s) and the recharge rate are our assumptions.
 
-**Landing.** A pad is a cell where all ground within 2 m has slope ≤ 10° and step ≤ 0.13 m (Ingenuity's leg clearance; slope and radius are our assumptions) and is not a rover hazard. The helicopter may only land on pads the team has already seen up close, never on ground known only from the orbital prior.
+**Landing.** A pad is a cell where all ground within 2 m has slope ≤ 10° and step ≤ 0.13 m (Ingenuity's leg clearance; slope and radius are our assumptions) and is not a rover hazard. The helicopter may only land on pads already seen up close, by the rover or by its own scans on this or an earlier flight, never on ground known only from the orbital prior.
+
+**Scanning.** In flight the downward camera reveals a strip of ground along the flight path, 10 m to each side (our assumption). Revealed cells take the truth's values and uncertainty 0, exactly as with the rover's cameras.
 
 ## Mission loop
 ```
@@ -55,8 +57,8 @@ One simulation step = one cell move.
 | `planners` | A* and D* Lite on the cost map (compiled with numba); cost of a path |
 | `sim` | Mission loop with replanning; results |
 | `plotting` | Top-down mission picture |
-| `helicopter` | Battery, flight range and time, safe landing pads |
-| *planned:* `scouting`, `metrics` | Scans and strategies; benchmark metrics |
+| `helicopter` | Battery, flight range and time, safe landing pads, scans along a flight |
+| *planned:* `scouting`, `metrics` | Scouting strategies; benchmark metrics |
 | *planned:* `estimation`, `control` | EKF with wheel slip; pure pursuit vs. MPC |
 
 The ROS2 + Gazebo layer will import this library, never re-implement it.

@@ -1,6 +1,6 @@
 """Run one mission from a config and save a top-down picture of it.
 
-    python scripts/run_mission.py                  # landing patch from configs/default.yaml
+    python scripts/run_mission.py                  # the patch named in configs/default.yaml (landing)
     python scripts/run_mission.py --patch rough --replan-cost-rise 5
 """
 
@@ -23,20 +23,18 @@ from marsscout.terrain import from_config
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--config", default="configs/default.yaml")
-    parser.add_argument("--patch", choices=["landing", "rough"], help="override the DEM file in the config")
+    parser.add_argument("--patch", choices=["landing", "rough"], help="override the config's patch")
     parser.add_argument("--planner", choices=["astar", "dstar_lite"], help="override mission.planner")
     parser.add_argument("--replan-cost-rise", type=float, help="override mission.replan_cost_rise (inf: only when blocked)")
     parser.add_argument("--out", help="picture file (default results/mission_<patch>.png)")
     args = parser.parse_args()
 
-    cfg = load_config(args.config)
-    if args.patch:
-        cfg["terrain"]["dem_file"] = f"data/processed/jezero_{args.patch}.npz"
+    cfg = load_config(args.config, args.patch)
     if args.replan_cost_rise is not None:
         cfg["mission"]["replan_cost_rise"] = args.replan_cost_rise
     if args.planner:
         cfg["mission"]["planner"] = args.planner
-    name = args.patch or "default"
+    name = cfg["patch"]
 
     terrain = from_config(cfg["terrain"], cfg["seed"])
     truth = Truth.from_terrain(terrain, cfg["traversability"])

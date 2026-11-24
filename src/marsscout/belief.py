@@ -6,7 +6,8 @@ resolution: noise per 1 m cell would be read as roughness the orbiter never saw.
 The prior depends only on the truth terrain and a seed, never on start, goal or
 routes, so every strategy gets the same prior.
 
-Uncertainty runs from 0 (seen up close) to 1 (no information). Sensing a patch copies
+Uncertainty runs from 0 (seen up close) to 1 (no information). Sensing a patch (the rover's
+cameras around it, or a helicopter scan along its flight path) copies
 the truth's heights, cost and hazard into the belief there and sets its uncertainty to 0.
 Cost and hazard are copied, not recomputed from the belief's heights: the prior's height
 errors would turn the seam between seen and unseen ground into a fake cliff.
@@ -105,6 +106,17 @@ def reveal(belief: Belief, truth: Truth, center: tuple[int, int], radius_cells: 
     belief.hazard[box][seen] = truth.hazard[box][seen]
     belief.uncertainty[box][seen] = 0.0
     return rr[changed] * cols + cc[changed]
+
+
+def reveal_along(belief: Belief, truth: Truth, route: list[tuple[int, int]], radius_cells: float) -> np.ndarray:
+    """Reveal a swath of the given half-width along straight legs between the route's cells (an aerial scan)."""
+    changed = [reveal(belief, truth, route[0], radius_cells)]
+    for a, b in zip(route, route[1:]):
+        samples = int(np.ceil(np.hypot(b[0] - a[0], b[1] - a[1]) / (radius_cells / 2)))  # overlapping circles leave no gaps
+        for t in np.arange(1, samples + 1) / max(samples, 1):
+            center = (round(a[0] + t * (b[0] - a[0])), round(a[1] + t * (b[1] - a[1])))
+            changed.append(reveal(belief, truth, center, radius_cells))
+    return np.concatenate(changed)
 
 
 def prior_error_rates(prior_hazard: np.ndarray, truth_hazard: np.ndarray) -> dict[str, float]:

@@ -7,7 +7,11 @@ for NASA's "one 90-second flight per Martian day").
 
 Landing: a pad is a cell whose whole surroundings (within `pad_radius_m`) are gentle and
 smooth enough in the truth. The helicopter may only land on pads the team has already
-seen up close, so it never lands on ground it only knows from the orbital prior.
+seen up close (by the rover, or by its own scans on this or an earlier flight), so it
+never lands on ground it only knows from the orbital prior.
+
+Scanning: while flying, the downward camera reveals a swath of half-width `scan_radius_m`
+along the flight path.
 """
 
 from __future__ import annotations
@@ -19,7 +23,7 @@ from typing import Any
 import numpy as np
 from scipy.ndimage import binary_erosion
 
-from marsscout.belief import Belief, Truth
+from marsscout.belief import Belief, Truth, reveal_along
 from marsscout.planners import Cell
 from marsscout.traversability import slope_deg, step_height_m
 
@@ -72,6 +76,11 @@ def fly(heli: Helicopter, waypoints: list[Cell], cell_m: float, heli_cfg: dict[s
     heli.flown_m += distance_m
     heli.flights += 1
     heli.cell = waypoints[-1]
+
+
+def scan(heli: Helicopter, waypoints: list[Cell], belief: Belief, truth: Truth, heli_cfg: dict[str, Any]) -> np.ndarray:
+    """Reveal the ground under the flight from where it stands through the waypoints; return the changed cells."""
+    return reveal_along(belief, truth, [heli.cell, *waypoints], heli_cfg["scan_radius_m"] / truth.terrain.cell_m)
 
 
 def recharge(heli: Helicopter, heli_cfg: dict[str, Any]) -> None:

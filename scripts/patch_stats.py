@@ -61,7 +61,7 @@ def main() -> None:
     print(f"Limits: slope > {max_slope} deg, step > {max_step} m, roughness > {limits['max_roughness_m']} m")
 
     for name in PATCHES:
-        terrain = load_dem(f"data/processed/jezero_{name}.npz")
+        terrain = load_dem(load_config("configs/default.yaml", name)["terrain"]["dem_file"])
         slope = slope_deg(terrain.height, terrain.cell_m)
         rough = roughness_m(terrain.height, limits["window_cells"])
         step = step_height_m(terrain.height)

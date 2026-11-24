@@ -36,13 +36,19 @@ def main() -> None:
         rows, cols = ctx.shape
         blocks = hirise.reshape(rows, BLOCK, cols, BLOCK).mean(axis=(1, 3))
         error = ctx - blocks
-        print(f"{name}: mean offset {error.mean():+.2f} m, error std {error.std():.2f} m, "
+        offset = error.mean()
+        print(f"{name}: mean offset {offset:+.2f} m, RMS error with the offset {np.sqrt(np.mean(error**2)):.2f} m")
+        error -= offset  # a uniform shift changes no slope, so it is not part of the prior's noise
+        print(f"  offset removed: spread (std) {error.std():.2f} m, "
               f"1st/99th percentile {np.percentile(error, 1):+.1f}/{np.percentile(error, 99):+.1f} m")
-        error -= error.mean()
         for lag in LAGS_CELLS:
             diffs = np.concatenate([(error[lag:] - error[:-lag]).ravel(), (error[:, lag:] - error[:, :-lag]).ravel()])
             correlation = 1 - 0.5 * np.mean(diffs**2) / error.var()
             print(f"  {20 * lag:4d} m apart: RMS difference {np.sqrt(np.mean(diffs**2)):.2f} m, correlation {correlation:.2f}")
+            if 20 * lag == 100:
+                # White noise through a Gaussian filter of width w has correlation exp(-d^2 / (4 w^2)) at distance d.
+                width_100 = 100 / (2 * np.sqrt(-np.log(correlation)))
+        print(f"  Gaussian filter width that gives the measured correlation at 100 m: {width_100:.0f} m")
         for label, height in (("CTX", ctx), ("HiRISE blocks", blocks)):
             slope = slope_deg(height, CELL_X_M, 20.0)
             print(f"  slope at 20 m, {label}: median {np.median(slope):.1f} deg, p95 {np.percentile(slope, 95):.1f} deg")

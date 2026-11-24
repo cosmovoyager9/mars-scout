@@ -38,13 +38,13 @@ def save_figure(name: str, truth_height, prior_height, truth_hazard, prior_hazar
 
 
 def main() -> None:
-    cfg = load_config("configs/default.yaml")
-    trav_cfg, prior_cfg = cfg["traversability"], cfg["prior"]
-    print(f"prior: {prior_cfg}")
     for name in PATCHES:
-        truth = load_dem(f"data/processed/jezero_{name}.npz")
+        cfg = load_config("configs/default.yaml", name)
+        trav_cfg, prior_cfg = cfg["traversability"], cfg["prior"]
+        truth = load_dem(cfg["terrain"]["dem_file"])
+        print(f"\n{name} prior: {prior_cfg}")
         truth_cost, truth_hazard = traversability_maps(truth, **trav_cfg)
-        print(f"\n{name}: truth hazard {100 * truth_hazard.mean():.3f} %, "
+        print(f"{name}: truth hazard {100 * truth_hazard.mean():.3f} %, "
               f"median cost {np.median(truth_cost[~truth_hazard]):.3f}")
         for seed in SEEDS:
             prior = make_prior(truth, prior_cfg, trav_cfg, seed)

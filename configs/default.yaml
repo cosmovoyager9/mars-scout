@@ -1,11 +1,11 @@
 # Default experiment settings.
 seed: 42
+patch: landing           # which entry of `patches` (at the bottom) fills in the terrain file and prior noise
 
 terrain:
-  source: dem                                   # dem | synthetic
-  dem_file: data/processed/jezero_landing.npz   # or data/processed/jezero_rough.npz
-  cell_m: 1.0                                   # grid cell size (m)
-  synthetic_size: 200                           # cells per side, only for source: synthetic
+  source: dem            # dem | synthetic
+  cell_m: 1.0            # grid cell size (m)
+  synthetic_size: 200    # cells per side, only for source: synthetic
 
 traversability:
   max_slope_deg: 30.0    # NASA Perseverance components page: drivers avoid > 30 deg tilt
@@ -13,11 +13,9 @@ traversability:
   max_roughness_m: 0.10  # our assumption; sensitivity runs use 0.05 and 0.20
   window_cells: 3
 
-prior:                   # all noise values are our assumptions, not calibrated to a cited source
-  block_m: 20.0          # CTX DEM mosaic resolution
-  correlated_sigma_m: 1.0
-  correlation_m: 60.0
-  block_sigma_m: 0.02    # independent error per 20 m block (not per 1 m cell: that would fake roughness)
+prior:                   # smooth-noise size and width are set per patch, see `patches`
+  block_m: 20.0          # CTX DEM mosaic post spacing
+  block_sigma_m: 0.02    # our assumption: independent error per 20 m block (not per 1 m cell: that would fake roughness)
   uncertainty_mode: terrain_aware   # terrain_aware | uniform
 
 mission:
@@ -38,3 +36,15 @@ helicopter:
   max_landing_slope_deg: 10.0  # our assumption
   max_landing_step_m: 0.13     # NASA Ingenuity press kit: landing-leg clearance 0.13 m
   pad_radius_m: 2.0            # our assumption: ground within this distance of the landing point must be safe
+  scan_radius_m: 10.0          # our assumption: half-width of the ground strip the downward camera reveals in flight
+
+# Per-patch settings, merged into the sections above. Smooth prior noise is measured from the real
+# CTX DEM minus HiRISE on each patch (python scripts/ctx_error.py): spread after removing the mean
+# offset, and the Gaussian filter width that reproduces the measured correlation at 100 m.
+patches:
+  landing:
+    terrain: {dem_file: data/processed/jezero_landing.npz}
+    prior: {correlated_sigma_m: 2.14, correlation_m: 62.0}
+  rough:
+    terrain: {dem_file: data/processed/jezero_rough.npz}
+    prior: {correlated_sigma_m: 2.97, correlation_m: 66.0}

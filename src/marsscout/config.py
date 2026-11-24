@@ -8,6 +8,11 @@ from typing import Any
 import yaml
 
 
-def load_config(path: str | Path) -> dict[str, Any]:
+def load_config(path: str | Path, patch: str | None = None) -> dict[str, Any]:
+    """Read the settings and merge in one terrain patch's own values (default: the file's `patch`)."""
     with open(path, encoding="utf-8") as f:
-        return yaml.safe_load(f)
+        cfg = yaml.safe_load(f)
+    cfg["patch"] = patch or cfg["patch"]
+    for section, values in cfg.pop("patches")[cfg["patch"]].items():
+        cfg[section].update(values)
+    return cfg
