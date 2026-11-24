@@ -1,5 +1,6 @@
 """Run the benchmark: every start/goal pair with every strategy and both planners, one mission
-at a time. One CSV row and one saved route per mission; a rerun skips missions already done.
+at a time. One CSV row (outcome + metrics) and one saved route per mission; a rerun skips
+missions already done. Summarise with scripts/summarize_benchmark.py.
 
     python scripts/run_benchmark.py --name main
     python scripts/run_benchmark.py --name smoke --patches rough --pairs 2    # quick check
@@ -19,23 +20,30 @@ import numpy as np
 from marsscout.belief import Truth, prior_from_config
 from marsscout.benchmark import fresh_copy, sample_pairs
 from marsscout.config import load_config
+from marsscout.metrics import EXPOSURE_SHARES, mission_metrics, move_lengths_m
 from marsscout.planners import astar, path_cost
 from marsscout.sim import run_mission
 from marsscout.terrain import from_config
+from marsscout.traversability import limit_ratio
 
-FIELDS = ["patch", "pair", "strategy", "unseen_cost", "reached_goal", "steps", "risk_events", "replans",
+FIELDS = ["patch", "pair", "strategy", "unseen_cost", "failed", "hazard_entries", "true_cost", "length_m", "wasted_cost",
+          "wasted_length", *(f"exposure_{name}_m" for name in EXPOSURE_SHARES), "in_excluded_box", "steps", "replans",
           "flights", "flown_m", "bias_updates", "planning_s", "wall_s"]
 
 
-def save_pairs(path: Path, pairs: list, truth: Truth) -> None:
-    """The pairs with the best route on the true map (what a rover knowing everything would drive)."""
-    with open(path, "w", newline="") as f:
-        writer = csv.writer(f)
-        writer.writerow(["pair", "start_row", "start_col", "goal_row", "goal_col", "best_cost", "best_length_m"])
-        for i, (start, goal) in enumerate(pairs):
-            best = astar(truth.cost, start, goal)
-            length_m = truth.terrain.cell_m * float(np.hypot(*np.diff(np.array(best), axis=0).T).sum())
-            writer.writerow([i, *start, *goal, f"{path_cost(truth.cost, best):.3f}", f"{length_m:.1f}"])
+def best_routes(path: Path, pairs: list, truth: Truth) -> list[tuple[float, float]]:
+    """Cost and length of the best route on the true map for each pair (what a rover knowing everything
+    would drive), computed once and kept in a CSV next to the pairs."""
+    if not path.exists():
+        with open(path, "w", newline="") as f:
+            writer = csv.writer(f)
+            writer.writerow(["pair", "start_row", "start_col", "goal_row", "goal_col", "best_cost", "best_length_m"])
+            for i, (start, goal) in enumerate(pairs):
+                best = astar(truth.cost, start, goal)
+                length_m = float(move_lengths_m(best, truth.terrain.cell_m).sum())
+                writer.writerow([i, *start, *goal, repr(path_cost(truth.cost, best)), repr(length_m)])
+    with open(path, newline="") as f:
+        return [(float(row["best_cost"]), float(row["best_length_m"])) for row in csv.DictReader(f)]
 
 
 def main() -> None:
@@ -64,9 +72,9 @@ def main() -> None:
             terrain = from_config(cfg["terrain"], cfg["seed"])
             truth = Truth.from_terrain(terrain, cfg["traversability"])
             prior = prior_from_config(terrain, cfg["prior"], cfg["traversability"], cfg["seed"])
+            ratio = limit_ratio(terrain, **cfg["traversability"])
             pairs = sample_pairs(truth, bench)[: args.pairs]
-            if not (out / f"pairs_{patch}.csv").exists():
-                save_pairs(out / f"pairs_{patch}.csv", pairs, truth)
+            best = best_routes(out / f"pairs_{patch}.csv", pairs, truth)
 
             for i, (start, goal) in enumerate(pairs):
                 cfg["mission"]["start_m"] = [start[0] * terrain.cell_m, start[1] * terrain.cell_m]
@@ -81,15 +89,17 @@ def main() -> None:
                         wall_s = time.perf_counter() - tic
                         writer.writerow({
                             "patch": patch, "pair": i, "strategy": strategy, "unseen_cost": unseen_cost,
-                            "reached_goal": result.reached_goal, "steps": result.steps, "risk_events": result.risk_events,
-                            "replans": result.replans, "flights": len(result.flights), "flown_m": f"{result.flown_m:.1f}",
-                            "bias_updates": result.bias_updates, "planning_s": f"{result.planning_s:.2f}", "wall_s": f"{wall_s:.2f}",
+                            **mission_metrics(truth, ratio, result.path, goal, *best[i], bench["exclude_boxes"]),
+                            "steps": result.steps, "replans": result.replans, "flights": len(result.flights),
+                            "flown_m": result.flown_m, "bias_updates": result.bias_updates,
+                            "planning_s": round(result.planning_s, 2), "wall_s": round(wall_s, 2),
                         })
                         f.flush()
                         np.savez_compressed(out / "routes" / f"{patch}_{i:02d}_{strategy}_{unseen_cost}.npz",
                                             path=np.array(result.path), flights=np.array(result.flights).reshape(-1, 3, 2))
                         print(f"{patch} pair {i:2d} {strategy:18s} {unseen_cost:14s} reached {result.reached_goal}, "
                               f"{result.steps} steps, {len(result.flights)} flights, {wall_s:.0f} s", flush=True)
+    print(f"finished; results in {out}")
 
 
 if __name__ == "__main__":

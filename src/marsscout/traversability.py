@@ -87,6 +87,13 @@ def hazard_mask(
     return (slope > max_slope_deg) | (roughness > max_roughness_m) | (step > max_step_m)
 
 
+def limit_ratio(terrain: Terrain, max_slope_deg: float, max_roughness_m: float, max_step_m: float, window_cells: int = 3) -> np.ndarray:
+    """How close each cell is to a hazard limit: the largest of slope, roughness and step over its limit (> 1 = hazard)."""
+    slope = slope_deg(terrain.height, terrain.cell_m) / max_slope_deg
+    roughness = roughness_m(terrain.height, window_cells) / max_roughness_m
+    return np.maximum(np.maximum(slope, roughness), step_height_m(terrain.height) / max_step_m)
+
+
 def cost_map(
     slope: np.ndarray,
     roughness: np.ndarray,

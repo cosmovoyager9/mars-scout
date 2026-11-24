@@ -2,9 +2,10 @@
 
 Each simulation step the rover senses the ground around it (the truth replaces the
 belief there), replans (always, or only once its route is blocked or has become costlier
-than planned by more than `replan_cost_rise`), lets the helicopter scout if a strategy is set (a flight is instant on the rover's clock
-and is followed by a replan), and moves one cell (8-connected). A risk event is counted whenever it enters a cell
-that is hazardous in the truth.
+than planned by more than `replan_cost_rise`), lets the helicopter scout if a strategy is
+set (a flight is instant on the rover's clock and is followed by a replan), and moves one
+cell (8-connected). A risk event is counted whenever it enters a cell that is hazardous
+in the truth.
 """
 
 from __future__ import annotations

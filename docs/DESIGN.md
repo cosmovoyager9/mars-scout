@@ -64,7 +64,7 @@ One simulation step = one cell move.
 | `helicopter` | Battery, flight range and time, safe landing pads, scans along a flight |
 | `scouting` | Flight targets for each strategy, landing choice, catch-up flights |
 | `benchmark` | Start/goal pairs drawn by fixed rules; a fresh belief per mission |
-| *planned:* `metrics` | Benchmark metrics |
+| `metrics` | Per-mission metrics; paired bootstrap interval |
 | *planned:* `estimation`, `control` | EKF with wheel slip; pure pursuit vs. MPC |
 
 The ROS2 + Gazebo layer will import this library, never re-implement it.
@@ -84,7 +84,14 @@ Rules shared by both, so that only the choice of target differs:
 Every strategy and both planning options run on the same 50 start/goal pairs per patch (15 for sensitivity runs), drawn with a fixed seed by rules fixed in advance: both ends at least 5 m from any true hazard, 1–1.5 km apart, connected by a hazard-free route on the true map, and outside the possible artefact strip on the rough patch. `scripts/run_benchmark.py` runs the missions one at a time, writes one CSV row and the driven route per mission, and skips missions already done when restarted.
 
 ## Metrics
-Success, traverse time (steps), path length, risk events, helicopter flights, replans; aggregated over seeds with confidence intervals.
+Scored on the truth for every mission (`metrics.py`), definitions fixed before any benchmark run:
+- **Wasted cost** (leading metric): cost of the driven route divided by the cost of the best route on the true map between the same two points, minus 1. **Wasted length**: the same for metres.
+- **Risk exposure:** metres driven on ground above two-thirds of a hazard limit (slope, roughness or step) that is not a hazard; one-half and five-sixths as sensitivity.
+- **Hazard entries:** moves into a true hazard. A safety check, expected to be 0 because the rover sees hazards before it reaches them.
+- **Mission failure:** the rover did not reach the goal. Reported separately.
+- Also recorded: flights and metres flown, steps, replans, whether the route entered an excluded area.
+
+Strategies are compared on the same start/goal pairs: the mean paired difference in route cost, as a percentage of the best route's cost, with a 95 % bootstrap confidence interval (`scripts/summarize_benchmark.py`).
 
 ## Simplifications
 - Kinematic helicopter; energy is a simple function of flight time.
