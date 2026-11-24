@@ -1,8 +1,10 @@
 """Belief: what the team thinks the terrain is, and how unsure it is.
 
 The prior imitates an orbital DEM: true heights averaged over coarse blocks, plus
-smooth (correlated) and per-cell height noise. It depends only on the truth terrain
-and a seed, never on start, goal or routes, so every strategy gets the same prior.
+smooth (correlated) and per-block height noise. All noise lives at the prior's own
+resolution: noise per 1 m cell would be read as roughness the orbiter never saw.
+The prior depends only on the truth terrain and a seed, never on start, goal or
+routes, so every strategy gets the same prior.
 
 Uncertainty runs from 0 (seen up close) to 1 (no information). Sensing a patch copies
 the truth's heights, cost and hazard into the belief there and sets its uncertainty to 0.
@@ -40,11 +42,16 @@ class Belief:
     hazard: np.ndarray
 
 
-def block_average(height: np.ndarray, block: int) -> np.ndarray:
-    """Average heights over block x block cells, then interpolate back to the full grid."""
+def block_average(height: np.ndarray, block: int, sigma_m: float = 0.0, rng: np.random.Generator | None = None) -> np.ndarray:
+    """Average heights over block x block cells, then interpolate back to the full grid.
+
+    sigma_m adds independent noise to each block's mean before interpolating.
+    """
     rows, cols = height.shape
     padded = np.pad(height, ((0, -rows % block), (0, -cols % block)), mode="edge")
     coarse = padded.reshape(padded.shape[0] // block, block, padded.shape[1] // block, block).mean(axis=(1, 3))
+    if sigma_m:
+        coarse += sigma_m * rng.standard_normal(coarse.shape)
     # Fine cell centres measured in coarse cells, so each block mean sits at its block's centre.
     fine_rows = (np.arange(rows) + 0.5) / block - 0.5
     fine_cols = (np.arange(cols) + 0.5) / block - 0.5
@@ -70,9 +77,8 @@ def prior_uncertainty(prior_height: np.ndarray, cell_m: float, mode: str, max_sl
 def make_prior(truth: Terrain, prior_cfg: dict[str, Any], trav_cfg: dict[str, Any], seed: int) -> Belief:
     rng = np.random.default_rng(seed)
     cell_m = truth.cell_m
-    height = block_average(truth.height, round(prior_cfg["block_m"] / cell_m))
-    height += correlated_noise(truth.shape, prior_cfg["correlated_sigma_m"], prior_cfg["correlation_m"] / cell_m, rng)
-    height += prior_cfg["cell_sigma_m"] * rng.standard_normal(truth.shape)
+    smooth_error = correlated_noise(truth.shape, prior_cfg["correlated_sigma_m"], prior_cfg["correlation_m"] / cell_m, rng)
+    height = block_average(truth.height, round(prior_cfg["block_m"] / cell_m), prior_cfg["block_sigma_m"], rng) + smooth_error
 
     terrain = Terrain(height=height, cell_m=cell_m)
     cost, hazard = traversability_maps(terrain, **trav_cfg)
@@ -80,8 +86,8 @@ def make_prior(truth: Terrain, prior_cfg: dict[str, Any], trav_cfg: dict[str, An
     return Belief(terrain, uncertainty, cost, hazard)
 
 
-def reveal(belief: Belief, truth: Truth, center: tuple[int, int], radius_cells: float) -> None:
-    """Show the belief the truth within radius_cells of center.
+def reveal(belief: Belief, truth: Truth, center: tuple[int, int], radius_cells: float) -> np.ndarray:
+    """Show the belief the truth within radius_cells of center; return the cells (flat indices) whose cost changed.
 
     The copied cost and hazard were computed from true heights up to 2 cells beyond the
     radius (the size of the traversability windows), so the sensor sees slightly further.
@@ -92,11 +98,13 @@ def reveal(belief: Belief, truth: Truth, center: tuple[int, int], radius_cells: 
     box = (slice(max(0, r0 - reach), min(rows, r0 + reach + 1)), slice(max(0, c0 - reach), min(cols, c0 + reach + 1)))
     rr, cc = np.mgrid[box]
     seen = (rr - r0) ** 2 + (cc - c0) ** 2 <= radius_cells**2
+    changed = seen & (belief.cost[box] != truth.cost[box])
 
     belief.terrain.height[box][seen] = truth.terrain.height[box][seen]
     belief.cost[box][seen] = truth.cost[box][seen]
     belief.hazard[box][seen] = truth.hazard[box][seen]
     belief.uncertainty[box][seen] = 0.0
+    return rr[changed] * cols + cc[changed]
 
 
 def prior_error_rates(prior_hazard: np.ndarray, truth_hazard: np.ndarray) -> dict[str, float]:

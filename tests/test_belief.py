@@ -4,9 +4,9 @@ import numpy as np
 
 from marsscout.belief import Belief, Truth, block_average, make_prior, prior_error_rates, reveal
 from marsscout.terrain import Terrain, synthetic
-from marsscout.traversability import traversability_maps
+from marsscout.traversability import roughness_m, traversability_maps
 
-PRIOR = {"block_m": 8.0, "correlated_sigma_m": 0.5, "correlation_m": 10.0, "cell_sigma_m": 0.02,
+PRIOR = {"block_m": 8.0, "correlated_sigma_m": 0.5, "correlation_m": 10.0, "block_sigma_m": 0.02,
          "uncertainty_mode": "terrain_aware"}
 TRAV = {"max_slope_deg": 30.0, "max_roughness_m": 0.1, "max_step_m": 0.4, "window_cells": 3}
 
@@ -19,6 +19,13 @@ def test_block_average_keeps_a_plane_and_flattens_a_rock() -> None:
     rock = np.zeros((40, 40))
     rock[20, 20] = 1.0
     assert block_average(rock, 8).max() < 0.05
+
+
+def test_prior_noise_adds_no_fake_roughness() -> None:
+    flat = Terrain(np.zeros((80, 80)), 1.0)
+    prior = make_prior(flat, {**PRIOR, "correlated_sigma_m": 0.0, "block_sigma_m": 0.05}, TRAV, seed=0)
+    assert np.ptp(prior.terrain.height) > 0.05  # the noise is there
+    assert roughness_m(prior.terrain.height).max() < 0.02  # but it varies over blocks, not between neighbours
 
 
 def test_prior_is_route_blind_and_seeded() -> None:

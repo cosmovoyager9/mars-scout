@@ -4,7 +4,7 @@ Active aerial scouting for a Mars helicopter + rover team, simulated on real Jez
 A helicopter scouts ahead so the rover reaches its goal faster and with fewer risky events.
 Design: [`docs/DESIGN.md`](docs/DESIGN.md). Data sources and licenses: [`docs/DATA.md`](docs/DATA.md).
 
-Work in progress: terrain, traversability, belief, A* and a mission loop with replanning are done; the helicopter and the benchmark come next.
+Work in progress: terrain, traversability, belief, A* and D* Lite planners and a mission loop with replanning are done; the helicopter and the benchmark come next.
 
 ## Setup
 

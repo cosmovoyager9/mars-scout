@@ -4,7 +4,7 @@ seed: 42
 terrain:
   source: dem                                   # dem | synthetic
   dem_file: data/processed/jezero_landing.npz   # or data/processed/jezero_rough.npz
-  cell_m: 1.0                                   # grid cell size (m); revisit at step 8 after timing the planner
+  cell_m: 1.0                                   # grid cell size (m)
   synthetic_size: 200                           # cells per side, only for source: synthetic
 
 traversability:
@@ -17,7 +17,7 @@ prior:                   # all noise values are our assumptions, not calibrated 
   block_m: 20.0          # CTX DEM mosaic resolution
   correlated_sigma_m: 1.0
   correlation_m: 60.0
-  cell_sigma_m: 0.02
+  block_sigma_m: 0.02    # independent error per 20 m block (not per 1 m cell: that would fake roughness)
   uncertainty_mode: terrain_aware   # terrain_aware | uniform
 
 mission:
@@ -25,5 +25,6 @@ mission:
   goal_m: [300.0, 1600.0]
   sensor_radius_m: 15.0      # our assumption for the rover's own cameras
   max_steps: 5000            # one step = one cell move
+  planner: dstar_lite        # dstar_lite | astar (same routes; dstar_lite reuses its earlier search)
   replan_cost_rise: 0.0      # replan when the route ahead got this much costlier than planned (1 = one metre of
                              # flat ground); a blocked route always replans

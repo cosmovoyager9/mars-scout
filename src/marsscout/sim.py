@@ -11,14 +11,10 @@ from __future__ import annotations
 import math
 import time
 from dataclasses import dataclass, field
-from typing import Any, Callable
-
-import numpy as np
+from typing import Any
 
 from marsscout.belief import Belief, Truth, reveal
-from marsscout.planners import Cell, astar, path_cost
-
-Planner = Callable[[np.ndarray, Cell, Cell], list[Cell]]
+from marsscout.planners import PLANNERS, Cell, path_cost
 
 
 @dataclass
@@ -27,7 +23,7 @@ class MissionResult:
     reached_goal: bool = False
     risk_events: int = 0
     replans: int = 0  # planner calls after the first plan
-    planning_s: float = 0.0  # wall time of all planner calls
+    planning_s: float = 0.0  # wall time of all planner calls (for D* Lite: including its map updates)
 
     @property
     def steps(self) -> int:
@@ -38,22 +34,23 @@ def to_cell(point_m: list[float], cell_m: float) -> Cell:
     return round(point_m[0] / cell_m), round(point_m[1] / cell_m)
 
 
-def run_mission(truth: Truth, belief: Belief, mission_cfg: dict[str, Any], planner: Planner = astar) -> MissionResult:
+def run_mission(truth: Truth, belief: Belief, mission_cfg: dict[str, Any]) -> MissionResult:
     cell_m = truth.terrain.cell_m
     start = to_cell(mission_cfg["start_m"], cell_m)
     goal = to_cell(mission_cfg["goal_m"], cell_m)
     sensor_cells = mission_cfg["sensor_radius_m"] / cell_m
 
+    planner = PLANNERS[mission_cfg["planner"]](belief.cost, goal)
     result = MissionResult(path=[start])
     plan: list[Cell] = []  # remaining route, starting at the rover's cell
     planned_cost = 0.0  # what the remaining route was believed to cost when it was planned
 
     while result.path[-1] != goal and result.steps < mission_cfg["max_steps"]:
-        reveal(belief, truth, result.path[-1], sensor_cells)
+        planner.update(reveal(belief, truth, result.path[-1], sensor_cells))
         believed_cost = path_cost(belief.cost, plan)
         if not plan or not math.isfinite(believed_cost) or believed_cost - planned_cost > mission_cfg["replan_cost_rise"]:
             tic = time.perf_counter()
-            new_plan = planner(belief.cost, result.path[-1], goal)
+            new_plan = planner.plan(result.path[-1])
             result.planning_s += time.perf_counter() - tic
             result.replans += bool(plan)
             plan = new_plan

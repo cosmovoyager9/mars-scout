@@ -24,6 +24,7 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--config", default="configs/default.yaml")
     parser.add_argument("--patch", choices=["landing", "rough"], help="override the DEM file in the config")
+    parser.add_argument("--planner", choices=["astar", "dstar_lite"], help="override mission.planner")
     parser.add_argument("--replan-cost-rise", type=float, help="override mission.replan_cost_rise (inf: only when blocked)")
     parser.add_argument("--out", help="picture file (default results/mission_<patch>.png)")
     args = parser.parse_args()
@@ -33,6 +34,8 @@ def main() -> None:
         cfg["terrain"]["dem_file"] = f"data/processed/jezero_{args.patch}.npz"
     if args.replan_cost_rise is not None:
         cfg["mission"]["replan_cost_rise"] = args.replan_cost_rise
+    if args.planner:
+        cfg["mission"]["planner"] = args.planner
     name = args.patch or "default"
 
     terrain = from_config(cfg["terrain"], cfg["seed"])
@@ -44,7 +47,7 @@ def main() -> None:
           f"true path cost: {path_cost(truth.cost, result.path):.1f}, "
           f"replans: {result.replans}, planning time: {result.planning_s:.1f} s")
     out = args.out or f"results/mission_{name}.png"
-    title = f"{name}: A* with replanning; {result.steps} steps, {result.replans} replans, {result.risk_events} risk events"
+    title = f"{name}: {cfg['mission']['planner']} with replanning; {result.steps} steps, {result.replans} replans, {result.risk_events} risk events"
     plot_mission(truth, belief, result, title).savefig(out, dpi=120)
     print(f"saved {out}")
 

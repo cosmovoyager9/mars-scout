@@ -1,11 +1,12 @@
 import numpy as np
+import pytest
 
 from marsscout.belief import Belief, Truth
 from marsscout.sim import run_mission
 from marsscout.terrain import Terrain
 
 MISSION = {"start_m": [5.0, 5.0], "goal_m": [50.0, 30.0], "sensor_radius_m": 3.0, "max_steps": 500,
-           "replan_cost_rise": 0.0}
+           "planner": "astar", "replan_cost_rise": 0.0}
 
 
 def flat_world(wall_cols: slice) -> tuple[Truth, Belief]:
@@ -18,9 +19,10 @@ def flat_world(wall_cols: slice) -> tuple[Truth, Belief]:
     return truth, belief
 
 
-def test_rover_replans_around_a_wall_it_did_not_know() -> None:
+@pytest.mark.parametrize("planner", ["astar", "dstar_lite"])
+def test_rover_replans_around_a_wall_it_did_not_know(planner: str) -> None:
     truth, belief = flat_world(slice(0, 40))
-    result = run_mission(truth, belief, MISSION)
+    result = run_mission(truth, belief, {**MISSION, "planner": planner})
     assert result.reached_goal and result.risk_events == 0 and result.replans >= 1
     assert all(max(abs(a[0] - b[0]), abs(a[1] - b[1])) == 1 for a, b in zip(result.path, result.path[1:]))
     assert all(belief.uncertainty[cell] == 0.0 for cell in result.path)

@@ -1,5 +1,5 @@
-"""How wrong is the prior? Hazard error rates for both DEM patches over several seeds,
-plus a side-by-side figure (truth vs. prior heights and hazards) for seed 0.
+"""How wrong is the prior? Hazard error rates and typical driving cost (believed vs. true)
+for both DEM patches over several seeds, plus a side-by-side figure (truth vs. prior heights and hazards) for seed 0.
 
     python scripts/prior_stats.py
 """
@@ -43,14 +43,16 @@ def main() -> None:
     print(f"prior: {prior_cfg}")
     for name in PATCHES:
         truth = load_dem(f"data/processed/jezero_{name}.npz")
-        _, truth_hazard = traversability_maps(truth, **trav_cfg)
-        print(f"\n{name}: truth hazard {100 * truth_hazard.mean():.3f} %")
+        truth_cost, truth_hazard = traversability_maps(truth, **trav_cfg)
+        print(f"\n{name}: truth hazard {100 * truth_hazard.mean():.3f} %, "
+              f"median cost {np.median(truth_cost[~truth_hazard]):.3f}")
         for seed in SEEDS:
             prior = make_prior(truth, prior_cfg, trav_cfg, seed)
             rates = prior_error_rates(prior.hazard, truth_hazard)
             print(f"  seed {seed}: prior hazard {rates['prior_hazard_pct']:.3f} %, "
                   f"missed {100 * rates['missed_rate']:.1f} % of true hazards, "
                   f"false {100 * rates['false_rate']:.1f} % of prior hazards, "
+                  f"median cost {np.median(prior.cost[~prior.hazard]):.3f}, "
                   f"uncertainty mean {prior.uncertainty.mean():.3f}")
             if seed == 0:
                 save_figure(name, truth.height, prior.terrain.height, truth_hazard, prior.hazard, truth.cell_m)

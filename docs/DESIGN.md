@@ -13,7 +13,7 @@ A rover drives from a start to a goal on a 1.9 × 2.0 km patch of Jezero crater 
 
 ### The prior (initial belief)
 1. **Lower resolution:** true heights averaged over 20 m blocks (the CTX orbital DEM's resolution), interpolated back to 1 m.
-2. **Noise:** smooth, spatially correlated height error plus small per-cell error. Noise levels are our assumptions.
+2. **Noise:** smooth, spatially correlated height error plus a small independent error per 20 m block. All noise is at the prior's own resolution: noise per 1 m cell would be read as roughness that orbital data cannot see. Noise levels are our assumptions. Because averaging removes metre-scale roughness, the prior believes the ground is cheaper to drive than it is.
 3. The same traversability function turns these heights into the prior's cost and hazard maps.
 4. **Uncertainty:** `terrain_aware` (default: 0.5 on flat prior ground, rising to 1 at the slope limit) or `uniform` (1 everywhere). `terrain_aware` gives the uncertainty-driven strategy a head start; both are compared.
 
@@ -23,7 +23,9 @@ Fairness: the prior depends only on the terrain and a seed, never on start, goal
 Per cell: slope, roughness (RMS deviation from the local 3 × 3 mean), and step (largest jump to a neighbour that the local 3 × 3 plane doesn't explain). A cell is a hazard if any exceeds its limit: slope 30° and step 0.40 m (NASA's Perseverance rover page: drivers' tilt limit, climbable rock height); roughness 0.10 m (our assumption, with 0.05 and 0.20 as sensitivity runs). Cost = 1 + slope/30° + roughness/0.10 m, infinite on hazards.
 
 ## Planning
-A* on the belief's cost map, 8-connected; a move costs its length (1 or √2 cells) times the mean cost of the two cells. The octile-distance heuristic never overestimates because every cell costs at least 1, so A* finds the cheapest path on the belief. On the full 1 m grid one 1.4 km plan takes about 2 s.
+A* on the belief's cost map, 8-connected; a move costs its length (1 or √2 cells) times the mean cost of the two cells. The octile-distance heuristic never overestimates because every cell costs at least 1, so A* finds the cheapest path on the belief. On the full 1 m grid one 1.4 km plan takes 1–2 s.
+
+**D\* Lite** (Koenig & Likhachev, 2002; the default) gives the same cheapest paths but keeps every cell's cost-to-goal between plans. It searches from the goal towards the rover, and when sensing changes some cells it repairs only the values those cells affect. A replan then takes milliseconds instead of a new full search.
 
 **Replanning.** The plan remembers what its remaining route was believed to cost. After each sensing update the rover re-adds that route's cost on the current belief and replans from where it stands if the route is blocked by a hazard, or has become costlier than planned by more than `replan_cost_rise` (in cost units; 1 = one metre of flat, smooth ground). If no route is left, the rover stops instead of driving into a hazard it knows about.
 
@@ -34,7 +36,7 @@ until the rover reaches the goal or the step limit:
     if the helicopter can fly:
         target = strategy.choose(belief, rover plan, helicopter)
         fly, scan, land on a safe cell   -> belief update
-    if the route ahead is now blocked or costlier than planned: replan (A* / D* Lite)
+    if the route ahead is now blocked or costlier than planned: replan (D* Lite or A*)
     rover moves one cell; entering a true hazard is a risk event
 ```
 One simulation step = one cell move.
@@ -45,10 +47,10 @@ One simulation step = one cell move.
 | `terrain` | DEM loading and resampling; synthetic test terrain |
 | `traversability` | Slope, roughness, step → cost and hazard maps |
 | `belief` | Prior, uncertainty, revealing true terrain, prior error rates |
-| `planners` | A* on the cost map (compiled with numba); cost of a path |
+| `planners` | A* and D* Lite on the cost map (compiled with numba); cost of a path |
 | `sim` | Mission loop with replanning; results |
 | `plotting` | Top-down mission picture |
-| *planned:* `helicopter`, `scouting`, `metrics`; D* Lite in `planners` | Battery and landing; strategies; benchmark metrics; incremental replanning |
+| *planned:* `helicopter`, `scouting`, `metrics` | Battery and landing; strategies; benchmark metrics |
 | *planned:* `estimation`, `control` | EKF with wheel slip; pure pursuit vs. MPC |
 
 The ROS2 + Gazebo layer will import this library, never re-implement it.
