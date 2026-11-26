@@ -3,7 +3,7 @@
 Active aerial scouting for a Mars helicopter + rover team, simulated on real Jezero crater terrain.
 The question: if a helicopter scouts ahead of the rover, does the rover get to its goal by a cheaper route, and where should the helicopter look?
 
-Design: [`docs/DESIGN.md`](docs/DESIGN.md). Results: [`docs/RESULTS.md`](docs/RESULTS.md). Data sources and licenses: [`docs/DATA.md`](docs/DATA.md).
+Design: [`docs/DESIGN.md`](docs/DESIGN.md). Results: [`docs/RESULTS.md`](docs/RESULTS.md). Data sources and licenses: [`docs/DATA.md`](docs/DATA.md). Gazebo world: [`docs/GAZEBO.md`](docs/GAZEBO.md).
 
 ## What I found so far
 
@@ -19,7 +19,7 @@ Sensors are perfect in this simulation, and the rover was never blocked on these
 
 ## Status
 
-Done: terrain, traversability, belief, A* and D* Lite planners, mission loop with replanning, helicopter, scouting strategies, benchmark and sensitivity runs. Still to come: ROS 2 + Gazebo demo, wheel slip with an EKF, path-following controllers.
+Done: terrain, traversability, belief, A* and D* Lite planners, mission loop with replanning, helicopter, scouting strategies, benchmark and sensitivity runs, Gazebo world of both terrain patches. Still to come: rover and helicopter in Gazebo with ROS 2, wheel slip with an EKF, path-following controllers.
 
 ## Setup
 
@@ -54,6 +54,14 @@ python scripts/prior_stats.py                   # how wrong the prior is (real C
 python scripts/ctx_error.py                     # how wrong the real CTX DEM is (needs fetch_ctx.sh)
 ```
 
+Gazebo (needs ROS 2 Jazzy with Gazebo Harmonic, see `docs/GAZEBO.md`):
+
+```bash
+python scripts/make_gazebo_world.py --patch landing    # heightmap + world file in data/gazebo/
+gz sim data/gazebo/jezero_landing.sdf                  # open it
+python scripts/check_gazebo_world.py --patch landing   # compare Gazebo's ground with the DEM
+```
+
 ## Layout
 
 | Folder | Contents |
@@ -61,5 +69,6 @@ python scripts/ctx_error.py                     # how wrong the real CTX DEM is 
 | `src/marsscout/` | Core library: pure Python, no ROS |
 | `tests/` | pytest tests |
 | `configs/` | YAML settings (limits, prior, mission, helicopter, benchmark, sensitivity variants) |
-| `scripts/` | Data preparation, statistics, mission and benchmark runs, plots |
+| `scripts/` | Data preparation, statistics, mission and benchmark runs, plots, Gazebo world |
+| `gazebo/` | Template of the Gazebo world file |
 | `docs/` | Design, results, data notes, figures |
