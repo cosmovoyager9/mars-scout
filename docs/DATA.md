@@ -50,3 +50,10 @@ The two patches as shaded relief (HiRISE, 1 m; `bash scripts/make_hillshades.sh`
 ## Fallback
 
 `marsscout.terrain.synthetic()` makes Mars-like test terrain (rolling relief, craters, rocks) from a seed. Used by the tests; headline results use the DEM.
+
+## Rover and helicopter 3D models (Gazebo only)
+
+- **Source:** github.com/nasa-jpl/m2020-urdf-models, "Perseverance and Ingenuity URDF models used for operations visualization", commit c422fc6 (2022-09-20). 91 files, 65 MB; `bash scripts/fetch_models.sh` downloads it to `data/models/m2020-urdf-models/`.
+- **Credit:** Courtesy NASA/JPL-Caltech. From its README: "Models courtesy of the Mars 2020 Perseverance and Ingenuity teams and URDF conversion by JPL RSVP team. This work was carried out at the Jet Propulsion Laboratory, California Institute of Technology, under a contract with the National Aeronautics and Space Administration. Released June 10th, 2022. Release Ids URS307049, URS309682. Credit NASA/JPL-Caltech. Rover modeling and texturing by Zareh Gorjian."
+- **Terms:** the repository has no license file. JPL's image use policy (jpl.nasa.gov/jpl-image-use-policy) allows its images and video to be used for any purpose with the credit line, forbids NASA/JPL logos and implied endorsement, and does not mention 3D models. We therefore do not redistribute the files, show the credit wherever the models appear, and use no logos.
+- **Use:** shapes only. Masses, collision shapes and motors are ours (`docs/GAZEBO.md`).

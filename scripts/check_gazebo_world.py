@@ -13,10 +13,6 @@ from __future__ import annotations
 
 import argparse
 import base64
-import json
-import os
-import signal
-import subprocess
 import tempfile
 import time
 from pathlib import Path
@@ -24,6 +20,7 @@ from pathlib import Path
 import numpy as np
 from scipy.ndimage import map_coordinates
 
+import gz_tools
 from marsscout.config import load_config
 from marsscout.heightmap import Heightmap, from_terrain
 from marsscout.terrain import from_config
@@ -50,12 +47,6 @@ CAMERA = """
       <sensor name="depth" type="depth_camera"><topic>depth{i}</topic><update_rate>1</update_rate><always_on>1</always_on>
         <camera><horizontal_fov>{fov}</horizontal_fov><image><width>{n}</width><height>{n}</height></image>
           <clip><near>1</near><far>1000</far></clip></camera></sensor></link></model>"""
-
-
-def gz_message(topic: str, timeout_s: float = 20.0) -> dict:
-    out = subprocess.run(["gz", "topic", "-e", "-t", topic, "-n", "1", "--json-output"],
-                         check=True, capture_output=True, text=True, timeout=timeout_s).stdout
-    return json.loads(out)
 
 
 def dem_z(hm: Heightmap, x: np.ndarray, y: np.ndarray) -> np.ndarray:
@@ -110,24 +101,15 @@ def main() -> None:
         world.write(sdf)
         world.flush()
         started = time.time()
-        server = subprocess.Popen(["gz", "sim", "-s", "-r", "--headless-rendering", world.name],
-                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
-        try:
-            sim_s = 0.0
-            while sim_s < SETTLE_S:
-                sim_s = float(gz_message(f"/world/{name}/stats", 120.0).get("simTime", {}).get("sec", 0))
-            pose_msg = gz_message(f"/world/{name}/pose/info")
-            depths = [gz_message(f"/depth{i}") for i in range(args.cameras)]
-            stats = gz_message(f"/world/{name}/stats")
-        finally:
-            os.killpg(server.pid, signal.SIGKILL)
+        with gz_tools.server(world.name):
+            _, poses = gz_tools.wait_until(name, SETTLE_S)
+            fall_s, falling = gz_tools.poses(name)
+            depths = [gz_tools.message(f"/depth{i}") for i in range(args.cameras)]
+            stats = gz_tools.message(f"/world/{name}/stats")
     print(f"{name}: Gazebo answered after {time.time() - started:.0f} s; real-time factor {stats['realTimeFactor']:.2f} "
           f"with {args.boxes} boxes and {args.cameras} depth cameras")
 
-    poses = {p["name"]: p for p in pose_msg["pose"]}
-    stamp = pose_msg["header"]["stamp"]
-    fall_s = float(stamp.get("sec", 0)) + float(stamp.get("nsec", 0)) / 1e9
-    fallen = FALL_FROM_M - poses["box_falling"]["position"]["z"]
+    fallen = FALL_FROM_M - falling["box_falling"]["position"]["z"]
     print(f"gravity: a box fell {fallen:.2f} m in {fall_s:.3f} simulated seconds: g = {2 * fallen / fall_s**2:.3f} m/s^2")
 
     rest = np.array([[poses[f"box{i}"]["position"][k] for k in "xyz"] for i in range(args.boxes)])

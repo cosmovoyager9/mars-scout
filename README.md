@@ -3,7 +3,9 @@
 Active aerial scouting for a Mars helicopter + rover team, simulated on real Jezero crater terrain.
 The question: if a helicopter scouts ahead of the rover, does the rover get to its goal by a cheaper route, and where should the helicopter look?
 
-Design: [`docs/DESIGN.md`](docs/DESIGN.md). Results: [`docs/RESULTS.md`](docs/RESULTS.md). Data sources and licenses: [`docs/DATA.md`](docs/DATA.md). Gazebo world: [`docs/GAZEBO.md`](docs/GAZEBO.md).
+Design: [`docs/DESIGN.md`](docs/DESIGN.md). Results: [`docs/RESULTS.md`](docs/RESULTS.md). Data sources and licenses: [`docs/DATA.md`](docs/DATA.md). Gazebo world and robots: [`docs/GAZEBO.md`](docs/GAZEBO.md).
+
+Rover and helicopter 3D models in the Gazebo part: courtesy NASA/JPL-Caltech (downloaded by a script, not part of this repository). This project is not endorsed by NASA or JPL.
 
 ## What I found so far
 
@@ -19,7 +21,7 @@ Sensors are perfect in this simulation, and the rover was never blocked on these
 
 ## Status
 
-Done: terrain, traversability, belief, A* and D* Lite planners, mission loop with replanning, helicopter, scouting strategies, benchmark and sensitivity runs, Gazebo world of both terrain patches. Still to come: rover and helicopter in Gazebo with ROS 2, wheel slip with an EKF, path-following controllers.
+Done: terrain, traversability, belief, A* and D* Lite planners, mission loop with replanning, helicopter, scouting strategies, benchmark and sensitivity runs, Gazebo world of both terrain patches, a driving rover and a kinematic helicopter in it. Still to come: ROS 2 nodes that run the mission in Gazebo, wheel slip with an EKF, path-following controllers.
 
 ## Setup
 
@@ -60,6 +62,12 @@ Gazebo (needs ROS 2 Jazzy with Gazebo Harmonic, see `docs/GAZEBO.md`):
 python scripts/make_gazebo_world.py --patch landing    # heightmap + world file in data/gazebo/
 gz sim data/gazebo/jezero_landing.sdf                  # open it
 python scripts/check_gazebo_world.py --patch landing   # compare Gazebo's ground with the DEM
+bash scripts/fetch_models.sh                           # NASA/JPL's rover and helicopter models (47 MB)
+python scripts/make_rover_model.py                     # rover with our physics, in data/models/rover/
+python scripts/make_helicopter_model.py                # kinematic helicopter, in data/models/helicopter/
+python scripts/check_rover.py                          # stand, flex and drive tests (--patch landing|rough for terrain)
+python scripts/check_helicopter.py
+python scripts/spawn_robots.py --patch landing         # put both into a running world
 ```
 
 ## Layout
@@ -68,7 +76,7 @@ python scripts/check_gazebo_world.py --patch landing   # compare Gazebo's ground
 |---|---|
 | `src/marsscout/` | Core library: pure Python, no ROS |
 | `tests/` | pytest tests |
-| `configs/` | YAML settings (limits, prior, mission, helicopter, benchmark, sensitivity variants) |
+| `configs/` | YAML settings (limits, prior, mission, helicopter, benchmark, sensitivity variants, Gazebo robot physics) |
 | `scripts/` | Data preparation, statistics, mission and benchmark runs, plots, Gazebo world |
-| `gazebo/` | Template of the Gazebo world file |
+| `gazebo/` | Template of the Gazebo world file; our Gazebo plugin (rover differential) |
 | `docs/` | Design, results, data notes, figures |

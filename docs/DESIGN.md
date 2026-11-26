@@ -73,6 +73,7 @@ One simulation step = one cell move.
 | `scouting` | Flight targets for each strategy, landing choice, catch-up flights |
 | `benchmark` | Start/goal pairs drawn by fixed rules; a fresh belief per mission |
 | `metrics` | Per-mission metrics; paired bootstrap interval |
+| `drive` | Wheel steering angles and speeds for a commanded forward speed and turn rate |
 | `heightmap` | Terrain as a 16-bit heightmap image and the east-north-up world frame of the Gazebo world (`GAZEBO.md`) |
 | *planned:* `estimation`, `control` | EKF with wheel slip; pure pursuit vs. MPC |
 

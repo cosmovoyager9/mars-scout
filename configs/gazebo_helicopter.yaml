@@ -1,0 +1,8 @@
+# The Gazebo helicopter (scripts/make_helicopter_model.py). It is kinematic: it is put where the
+# flight plan says, with gravity switched off and no collision shapes, so no number here changes
+# how it flies. The masses only keep the physics engine happy.
+# Every number is marked: a source, or "assumption" (ours).
+
+total_mass_kg: 1.8         # NASA, "Ingenuity Mars Helicopter", tech specs: "1.8 kilograms"
+rotor_mass_kg: 0.1         # assumption: each of the two rotors; the body gets the rest
+rotor_spin_rad_s: 20.0     # assumption, for looks only: slow enough to see the blades turn in a video

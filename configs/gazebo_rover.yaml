@@ -1,0 +1,45 @@
+# Physics of the Gazebo rover (scripts/make_rover_model.py), a model of NASA's Perseverance. NASA/JPL's 3D model gives the shapes
+# and where the joints are, but no masses and no collision shapes, so those are set here.
+# Every number is marked: a source, "measured" from NASA's model, or "assumption" (ours).
+
+total_mass_kg: 1025.0      # NASA, "Perseverance Rover Components", tech specs: "1,025 kilograms"
+mass_kg:                   # assumption: how the total is split; the chassis gets the rest
+  wheel: 10.0
+  steer: 5.0               # steering housing above a corner wheel
+  bogie: 10.0
+  rocker: 20.0
+
+# measured: where the wheel axles are in NASA's model, metres (x forward, y left of the rover's centre);
+# order: left front, right front, left middle, right middle, left rear, right rear
+wheels_xy_m: [[1.185, 1.062], [1.185, -1.062], [0.0, 1.184], [0.0, -1.184], [-1.075, 1.062], [-1.075, -1.062]]
+
+wheel:
+  radius_m: 0.2625         # NASA, same page: wheels "52.5 centimeters in diameter"
+  width_m: 0.33            # measured: width of NASA's wheel mesh (0.331 m)
+  friction: 1.0            # assumption; wheel slip is modelled separately in a later step
+
+limits_rad:                # assumption: NASA's model has no joint limits for these
+  rocker: 0.5
+  bogie: 0.5
+  steer: 1.5708            # a quarter turn each way; turning on the spot needs 0.84
+
+max_speed_m_s: 0.0422      # NASA, same page: top speed "152 meters per hour"
+
+joint_damping: 5.0         # assumption (N m s/rad): keeps the suspension from swinging freely
+max_torque_n_m:            # assumption: strongest push of a motor. For scale: holding the rover on a
+  wheel: 300.0             # 30 degree slope takes about 83 N m per wheel (1025 kg x 3.71 m/s2 x sin 30 x 0.2625 m / 6)
+  steer: 300.0
+
+# The differential between the two rockers is a stiff spring and damper on the sum of their angles
+# (gazebo/systems/rocker_differential.py). assumption: values chosen by test, see docs/GAZEBO.md
+differential:
+  stiffness_n_m_rad: 500000.0
+  damping_n_m_s_rad: 20000.0
+
+# assumption: joint angles that fold the arm against the front of the rover, chosen by eye (not NASA data)
+pose_rad:
+  JOINT1_ENC: 1.5707
+  JOINT2_ENC: -0.2779
+  JOINT3_ENC: -2.8274
+  JOINT4_ENC: 3.1241
+  JOINT5_ENC: 1.5707
