@@ -3,7 +3,7 @@
 Active aerial scouting for a Mars helicopter + rover team, simulated on real Jezero crater terrain.
 The question: if a helicopter scouts ahead of the rover, does the rover get to its goal by a cheaper route, and where should the helicopter look?
 
-Design: [`docs/DESIGN.md`](docs/DESIGN.md). Results: [`docs/RESULTS.md`](docs/RESULTS.md). Data sources and licenses: [`docs/DATA.md`](docs/DATA.md). Gazebo world and robots: [`docs/GAZEBO.md`](docs/GAZEBO.md).
+Design: [`docs/DESIGN.md`](docs/DESIGN.md). Results: [`docs/RESULTS.md`](docs/RESULTS.md). Data sources and licenses: [`docs/DATA.md`](docs/DATA.md). Gazebo world and robots: [`docs/GAZEBO.md`](docs/GAZEBO.md). ROS 2 nodes: [`docs/ROS.md`](docs/ROS.md).
 
 Rover and helicopter 3D models in the Gazebo part: courtesy NASA/JPL-Caltech (downloaded by a script, not part of this repository). This project is not endorsed by NASA or JPL.
 
@@ -12,16 +12,18 @@ Rover and helicopter 3D models in the Gazebo part: courtesy NASA/JPL-Caltech (do
 Benchmark: 50 start/goal pairs on each of two 2 km patches (the gentle landing site and a rough patch), three strategies (no helicopter, fly a fixed 150 m ahead, fly where the route is most uncertain), 600 missions.
 
 - **The benefit of scouting is small.** On the rough patch it made routes 0.6–0.7 % cheaper (of the best possible route's cost), and for one of the two strategies the 95 % confidence interval includes zero.
-- **It only helps if the planner is corrected for the orbital map's optimism.** The orbital map cannot see metre-scale roughness, so unseen ground looks cheaper than it is. With a planner that does not correct for this, scouting made routes 0.6–0.7 % *costlier* on both patches.
+- **A benefit shows only if the planner is corrected for the orbital map's optimism.** The orbital map cannot see metre-scale roughness, so unseen ground looks cheaper than it is. With a planner that does not correct for this, scouting showed no benefit: as run, routes were 0.6–0.7 % *costlier* on both patches, but that extra cost disappears (−0.4 to +0.2 %, mostly indistinguishable from zero) in a check made after the results, so I claim "no benefit", not "harm".
 - **The uncertainty-driven strategy did not beat the simple fixed look-ahead.** The data cannot tell them apart.
 - **Nothing can be said about safety.** No mission failed or entered a hazard, with or without the helicopter, because the rover's own cameras always saw hazards in time.
 - Twelve sensitivity runs (15 pairs each) mostly point the same way, with wide intervals.
+
+The check made after the results: the simulated rover moves between neighbouring grid cells, so its routes are staircases, a few percent longer than smooth routes. I re-scored every route with the staircase straightened out. The small benefit with the corrected planner stays the same (−0.5 to −0.7 %), and the two strategies still cannot be told apart. This check was not part of the plan written before the benchmark.
 
 Sensors are perfect in this simulation, and the rover was never blocked on these routes; both limit what scouting can show. Details and all tables are in `docs/RESULTS.md`.
 
 ## Status
 
-Done: terrain, traversability, belief, A* and D* Lite planners, mission loop with replanning, helicopter, scouting strategies, benchmark and sensitivity runs, Gazebo world of both terrain patches, a driving rover and a kinematic helicopter in it. Still to come: ROS 2 nodes that run the mission in Gazebo, wheel slip with an EKF, path-following controllers.
+Done: terrain, traversability, belief, A* and D* Lite planners, mission loop with replanning, helicopter, scouting strategies, benchmark and sensitivity runs, Gazebo world of both terrain patches, a driving rover and a kinematic helicopter in it, ROS 2 nodes that run a mission in Gazebo with RViz. Still to come: a recorded demo, wheel slip with an EKF, path-following controllers.
 
 ## Setup
 
@@ -70,6 +72,14 @@ python scripts/check_helicopter.py
 python scripts/spawn_robots.py --patch landing         # put both into a running world
 ```
 
+A mission in Gazebo with ROS 2 (see `docs/ROS.md`; run without `.venv` activated):
+
+```bash
+cd ros_ws && colcon build --symlink-install && cd ..
+source ros_ws/install/setup.bash
+ros2 launch marsscout_ros mission.launch.py speed:=0.5   # 60 m drive with one scouting flight; 0.5 m/s is 12x the real rover
+```
+
 ## Layout
 
 | Folder | Contents |
@@ -79,4 +89,11 @@ python scripts/spawn_robots.py --patch landing         # put both into a running
 | `configs/` | YAML settings (limits, prior, mission, helicopter, benchmark, sensitivity variants, Gazebo robot physics) |
 | `scripts/` | Data preparation, statistics, mission and benchmark runs, plots, Gazebo world |
 | `gazebo/` | Template of the Gazebo world file; our Gazebo plugin (rover differential) |
+| `ros_ws/src/marsscout_ros/` | ROS 2 package: mission, rover driver and helicopter pilot nodes, launch file, RViz layout |
 | `docs/` | Design, results, data notes, figures |
+
+## License
+
+The code and documentation in this repository are under the MIT License (see [`LICENSE`](LICENSE)), © 2026 Nihareeka Kumar.
+
+Not covered and not included: NASA/JPL-Caltech's rover and helicopter 3D models (downloaded by `scripts/fetch_models.sh` from NASA/JPL's own repository; credit and terms in [`docs/DATA.md`](docs/DATA.md)) and the terrain data (same file).

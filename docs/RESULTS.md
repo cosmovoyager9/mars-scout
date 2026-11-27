@@ -39,7 +39,7 @@ Route cost against no helicopter:
 | rough | uncorrected | +0.67 % [+0.05, +1.35] | +0.70 % [+0.18, +1.30] |
 | landing | uncorrected | +0.61 % [+0.28, +0.96] | +0.71 % [+0.37, +1.05] |
 
-**Negative result:** with the uncorrected planner, scouting made routes costlier on both patches. My explanation, which I have not tested directly: the orbital prior cannot see metre-scale roughness, so unseen ground looks cheaper than any ground that has been scanned, and the rover detours away from the scanned strip.
+**Negative result:** with the uncorrected planner, scouting made routes costlier on both patches as run. My explanation, which I have not tested directly: the orbital prior cannot see metre-scale roughness, so unseen ground looks cheaper than any ground that has been scanned, and the rover detours away from the scanned strip. **A check made after the results (section "Check made after the results: grid routes") shows this extra cost depends on how route length is counted on the grid; what holds is that scouting showed no benefit with this planner.**
 
 Uncertainty-driven against fixed look-ahead (bias-corrected): rough +0.11 % [−0.17, +0.41], landing −0.13 % [−0.29, +0.02]. **The two strategies cannot be told apart.** Choosing targets by uncertainty did not beat simply looking 150 m ahead.
 
@@ -50,7 +50,7 @@ Bias-corrected against uncorrected planner, same strategy:
 | rough | −0.05 % [−0.39, +0.37] | −1.43 % [−1.94, −0.96] | −1.35 % [−1.95, −0.82] |
 | landing | −0.06 % [−0.19, +0.07] | −1.07 % [−1.42, −0.73] | −1.30 % [−1.67, −0.96] |
 
-The correction only matters when there is a helicopter.
+The correction only matters when there is a helicopter. In the check made after the results the direction of this difference holds but its size does not (see that section).
 
 Means of the other metrics (none / fixed look-ahead / uncertainty-driven). No intervals were computed for these, so no differences are claimed:
 
@@ -101,6 +101,47 @@ What I read from this:
 
 Choices made after the main result was seen but before any sensitivity run: block noise 0.5 m, three seeds for the simulated prior, both planners on every variant.
 
+## Check made after the results: grid routes (2026-11-27)
+
+**This check was not in the analysis plan. It was made after all results above were known**, when a display fault in the Gazebo demo raised the question. The tables above are the benchmark as planned and run; nothing in them was changed.
+
+The simulated rover moves between neighbouring cells, so every route is made of stretches in 8 directions: a staircase, up to 8.2 % longer than the straight line it stands for. Driven routes and best routes share this, but not necessarily by the same amount. To see whether the results depend on it, every route was cut into stretches of 10, 20 or 40 moves and each stretch was counted at its straight-line length (same mean cost per metre); then the same paired analysis was repeated. Grid length exceeds straightened length by 2.4–4.1 % for the best routes.
+
+Two cautions. Straightened routes are estimates: they were not driven or checked for hazards. And straightening removes real small detours along with the staircase, more so with longer stretches; it cannot tell the two apart.
+
+Route cost against no helicopter, straightened over 10 / 20 / 40 moves:
+
+| Patch | Planner | Strategy | As run | 10 moves | 20 moves | 40 moves |
+|---|---|---|---|---|---|---|
+| rough | bias-corrected (primary) | fixed look-ahead | −0.71 % [−1.23, −0.14] | −0.63 % [−1.22, −0.02] | −0.68 % [−1.28, −0.06] | −0.71 % [−1.31, −0.09] |
+| rough | bias-corrected (primary) | uncertainty-driven | −0.60 % [−1.19, +0.02] | −0.53 % [−1.17, +0.13] | −0.53 % [−1.17, +0.14] | −0.56 % [−1.21, +0.11] |
+| landing | bias-corrected | fixed look-ahead | −0.41 % [−0.65, −0.16] | −0.55 % [−0.87, −0.21] | −0.47 % [−0.82, −0.08] | −0.48 % [−0.85, −0.08] |
+| landing | bias-corrected | uncertainty-driven | −0.54 % [−0.84, −0.23] | −0.56 % [−0.97, −0.14] | −0.49 % [−0.93, −0.03] | −0.49 % [−0.95, −0.00] |
+| rough | uncorrected | fixed look-ahead | +0.67 % [+0.05, +1.35] | +0.18 % [−0.41, +0.81] | −0.04 % [−0.57, +0.54] | −0.26 % [−0.75, +0.27] |
+| rough | uncorrected | uncertainty-driven | +0.70 % [+0.18, +1.30] | +0.16 % [−0.36, +0.72] | −0.12 % [−0.60, +0.39] | −0.31 % [−0.76, +0.17] |
+| landing | uncorrected | fixed look-ahead | +0.61 % [+0.28, +0.96] | −0.12 % [−0.45, +0.24] | −0.26 % [−0.60, +0.09] | −0.38 % [−0.72, −0.03] |
+| landing | uncorrected | uncertainty-driven | +0.71 % [+0.37, +1.05] | +0.09 % [−0.27, +0.46] | −0.06 % [−0.43, +0.31] | −0.22 % [−0.61, +0.16] |
+
+Bias-corrected against uncorrected planner, same strategy:
+
+| Patch | Strategy | As run | 10 moves | 20 moves | 40 moves |
+|---|---|---|---|---|---|
+| rough | no helicopter | −0.05 % [−0.39, +0.37] | −0.06 % [−0.42, +0.33] | −0.04 % [−0.37, +0.31] | −0.00 % [−0.32, +0.34] |
+| rough | fixed look-ahead | −1.43 % [−1.94, −0.96] | −0.87 % [−1.38, −0.39] | −0.69 % [−1.19, −0.21] | −0.45 % [−0.95, +0.03] |
+| rough | uncertainty-driven | −1.35 % [−1.95, −0.82] | −0.75 % [−1.34, −0.19] | −0.45 % [−1.02, +0.10] | −0.25 % [−0.82, +0.28] |
+| landing | no helicopter | −0.06 % [−0.19, +0.07] | −0.20 % [−0.36, −0.04] | −0.16 % [−0.35, +0.01] | −0.13 % [−0.33, +0.06] |
+| landing | fixed look-ahead | −1.07 % [−1.42, −0.73] | −0.63 % [−1.00, −0.24] | −0.37 % [−0.75, +0.02] | −0.23 % [−0.59, +0.16] |
+| landing | uncertainty-driven | −1.30 % [−1.67, −0.96] | −0.85 % [−1.24, −0.46] | −0.60 % [−0.99, −0.20] | −0.40 % [−0.78, +0.01] |
+
+What holds and what does not:
+
+- **Holds: the small benefit of scouting with the bias-corrected planner.** Same sign and nearly the same size on both patches at every stretch length.
+- **Holds: the two strategies cannot be told apart** (uncertainty-driven against fixed look-ahead, bias-corrected: rough +0.10 to +0.16 %, landing −0.01 to −0.03 %, every interval includes 0).
+- **Does not hold: "scouting makes routes costlier with the uncorrected planner".** Straightened, the differences lie between −0.38 and +0.18 % and 11 of 12 intervals include 0. With this planner the scouted routes are about 1 % longer on the grid than the unscouted ones; whether that is staircase or real small detours, this check cannot say. What can be said: with the uncorrected planner scouting showed no benefit.
+- **Holds in direction, not in size: with a helicopter, the bias-corrected planner gives cheaper routes than the uncorrected one.** The sign is the same in all 12 comparisons, but the difference shrinks from 1.1–1.4 % as run to 0.2–0.9 %, and 6 of the 12 intervals include 0 (all four at 40 moves). Without a helicopter the two planners stay about equal.
+
+`python scripts/check_staircase.py --name main` → `results/benchmark/main/staircase.txt`.
+
 ## Limits
 
 - Scans and rover cameras see the terrain perfectly. A real helicopter would build its map from stereo images with height errors.
@@ -108,6 +149,7 @@ Choices made after the main result was seen but before any sensitivity run: bloc
 - Two patches of one crater, 1–1.5 km routes, one helicopter model with several assumed numbers (speed, recharge rate, landing limits, scan width).
 - The truth (HiRISE) and the prior (CTX) maps are not fully independent: the HiRISE mosaic was fitted to the CTX one.
 - Sensitivity runs change one setting at a time and cannot show interactions.
+- Routes follow the grid's 8 directions; see "Check made after the results: grid routes".
 
 ## Reproduce
 
@@ -118,4 +160,5 @@ scripts/run_sensitivity.sh                             # 1,080 missions, about 1
 python scripts/summarize_benchmark.py --name main --patches rough --pairs 15    # sensitivity baseline
 python scripts/summarize_benchmark.py --name sens_scan_20                       # one variant
 python scripts/plot_benchmark.py
+python scripts/check_staircase.py --name main          # check made after the results, a few minutes
 ```
