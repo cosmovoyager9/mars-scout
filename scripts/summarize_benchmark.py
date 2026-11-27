@@ -22,7 +22,7 @@ from marsscout.metrics import paired_bootstrap
 STRATEGIES = ("none", "fixed_lookahead", "uncertainty_driven")
 PLANNERS = ("bias_corrected", "prior")
 MEANS = ("wasted_cost", "wasted_length", "exposure_2_3_m", "exposure_1_2_m", "exposure_5_6_m", "flights", "flown_m", "steps", "replans")
-COUNTS = ("failed", "hazard_entries", "in_excluded_box")
+COUNTS = ("failed", "hazard_entries", "centre_hazard_entries", "margin_entries", "blocked_cells", "back_out_steps", "in_excluded_box")
 
 
 def usable(row: dict) -> bool:

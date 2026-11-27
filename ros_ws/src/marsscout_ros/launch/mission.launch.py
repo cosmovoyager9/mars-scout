@@ -2,11 +2,13 @@
 
     ros2 launch marsscout_ros mission.launch.py                       # default: a 60 m drive on the landing patch
     ros2 launch marsscout_ros mission.launch.py patch:=rough speed:=0.5 window:=false rviz:=false
+    ros2 launch marsscout_ros demo.launch.py                          # the recorded demo: see that file
 
 Our nodes run with the project's own Python (.venv) because the core library's packages (numba)
 are installed there and clash with the system's Python packages.
 """
 
+import subprocess
 from pathlib import Path
 
 import yaml
@@ -19,6 +21,7 @@ from launch_ros.actions import Node
 WHEELS = ["lf", "rf", "lm", "rm", "lr", "rr"]
 STEERED = ["lf", "rf", "lr", "rr"]
 RVIZ_DELAY_S = 8.0
+REAL_SPEED_M_S = 0.0422  # the real rover's top speed (configs/gazebo_rover.yaml)
 # With `colcon build --symlink-install` this file is a link into the repository, four folders down.
 REPO = Path(__file__).resolve().parents[4]
 
@@ -30,6 +33,9 @@ ARGUMENTS = {
     "strategy": ("uncertainty_driven", "none, fixed_lookahead or uncertainty_driven"),
     "unseen_cost": ("bias_corrected", "prior or bias_corrected"),
     "speed": ("0.0422", "rover top speed in m/s (0.0422 = the real rover's 152 m/h)"),
+    "note": ("", "a line of text shown in RViz above the route"),
+    "follow": ("false", "the Gazebo window's camera follows the rover"),
+    "follow_offset": ("x: -6, y: 6, z: 4.5", "where that camera sits relative to the rover, metres"),
     "window": ("true", "show the Gazebo window"),
     "rviz": ("true", "show RViz"),
 }
@@ -41,6 +47,8 @@ def setup(context):
     if not (repo / "configs" / "default.yaml").exists():
         raise RuntimeError(f"{repo} is not the mars-scout repository: build with --symlink-install or pass repo:=<path>")
     world = f"jezero_{value['patch']}"
+    if subprocess.run(["gz", "topic", "-l"], capture_output=True, text=True, timeout=20).stdout.strip():
+        raise RuntimeError("a Gazebo simulation is already running on this computer: close it first (two simulations would mix)")
 
     gazebo = ExecuteProcess(
         cmd=["gz", "sim", "-r", *([] if value["window"] == "true" else ["-s", "--headless-rendering"]), str(repo / "data" / "gazebo" / f"{world}.sdf")],
@@ -59,20 +67,33 @@ def setup(context):
         f"/world/{world}/set_pose@ros_gz_interfaces/srv/SetEntityPose",
     ])  # fmt: skip
 
+    # Whatever the speed, RViz says so: nobody should take a fast rover for the real one.
+    times = float(value["speed"]) / REAL_SPEED_M_S
+    faster = [] if abs(times - 1) < 0.01 else [f"Rover shown at {times:.0f}x real speed (flights not sped up)"]
+    label = "\n".join([*([value["note"]] if value["note"] else []), *faster])
+
+    # The window's camera tracking plugin takes its target through two services, once the window and the rover exist.
+    ask = "gz service --timeout 2000 --reptype gz.msgs.Boolean"
+    follow = ExecuteProcess(
+        cmd=["bash", "-c", f"until {ask} -s /gui/follow --reqtype gz.msgs.StringMsg --req 'data: \"rover\"' | grep -q true; do sleep 2; done; "
+                           f"{ask} -s /gui/follow/offset --reqtype gz.msgs.Vector3d --req '{value['follow_offset']}'"],
+        condition=IfCondition(str(value["follow"] == "true" and value["window"] == "true")),
+    )  # fmt: skip
+
     def ours(module: str, parameters: dict) -> Node:
         return Node(executable=str(repo / ".venv" / "bin" / "python"), arguments=["-m", f"marsscout_ros.{module}"], cwd=str(repo),
                     parameters=[{"use_sim_time": True, **parameters}], output="screen")  # fmt: skip
 
     nodes = [
         ours("mission_node", {"patch": value["patch"], "start_m": yaml.safe_load(value["start"]), "goal_m": yaml.safe_load(value["goal"]),
-                              "strategy": value["strategy"], "unseen_cost": value["unseen_cost"]}),
+                              "strategy": value["strategy"], "unseen_cost": value["unseen_cost"], "label": label}),
         ours("rover_driver", {"speed_m_s": float(value["speed"])}),
         ours("helicopter_pilot", {"patch": value["patch"]}),
     ]  # fmt: skip
     rviz = Node(package="rviz2", executable="rviz2", arguments=["-d", str(Path(__file__).resolve().parents[1] / "rviz" / "mission.rviz")],
                 parameters=[{"use_sim_time": True}], condition=IfCondition(LaunchConfiguration("rviz")))  # fmt: skip
     # RViz starts a little later: started in the same instant as the Gazebo window, Gazebo crashed in the graphics driver (seen once, WSL2).
-    return [gazebo, bridge, *nodes, TimerAction(period=RVIZ_DELAY_S, actions=[rviz])]
+    return [gazebo, bridge, *nodes, TimerAction(period=RVIZ_DELAY_S, actions=[rviz, follow])]
 
 
 def generate_launch_description():

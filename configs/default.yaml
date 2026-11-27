@@ -13,6 +13,16 @@ traversability:
   max_roughness_m: 0.10  # our assumption; sensitivity runs use 0.05 and 0.20
   window_cells: 3
 
+footprint:               # the rover's size, for keeping its body off hazards (traversability.inflation)
+  half_width_m: 1.35     # no-go closer than this to a hazard. NASA, "Perseverance Rover Components", tech specs: width
+                         # "9 feet (2.7 meters)"; the outer wheel edges in NASA's 3D model are 1.35 m from the centreline
+  turning_radius_m: 1.9  # measured on NASA's 3D model: reach of the front wheels' outer corners from the rover's centre
+  soft_cost: 1.0         # our assumption: extra cost right at the no-go edge, falling to 0 at the turning radius
+                         # (1 = as much as ground at the slope limit adds)
+  tracking_margin_m: 0.40  # measured: both zones are pushed out by how far the Gazebo rover strayed from its line.
+                         # Largest distance from the leg it was sent along in two recorded runs at 10x speed
+                         # (0.24 m on the gentle demo stretch, 0.37 m on the pair-15 stretch), rounded up to 0.05 m
+
 prior:
   source: ctx            # ctx: the real CTX DEM of the patch | simulated: made from the truth (robustness check)
   uncertainty_mode: terrain_aware   # terrain_aware | uniform
@@ -25,7 +35,14 @@ mission:
   start_m: [1700.0, 300.0]   # [south, east] metres from the north-west corner
   goal_m: [300.0, 1600.0]
   sensor_radius_m: 15.0      # our assumption for the rover's own cameras
-  max_steps: 5000            # one step = one cell move
+  mast_height_m: 2.0         # NASA, Perseverance science instruments, Mastcam-Z: "Mounted on the rover mast at the eye
+                             # level of a 6 1/2-foot-tall person (2 meters tall)"; ground hidden from there is not seen
+  shortcut_reach_m: 30.0     # our assumption: how far along its route the rover looks for a straight line to drive
+  hidden_cost: 3.0           # our assumption: least planning cost of ground in range that the mast camera could not see
+                             # (3 = ground at the slope and the roughness limit at once, the costliest drivable ground).
+                             # Finite and above flat ground, as Abcouwer et al. 2020 (arXiv:2011.06022) describe for
+                             # ground Perseverance has not imaged; they give no value
+  max_steps: 5000            # one step = one cell's length (1 m) of driving
   unseen_cost: prior         # prior: plan on the prior's cost as it is | bias_corrected: add the mean (true - prior)
                              # cost of the cells seen so far to all unseen cells
   bias_tolerance: 0.01       # bias_corrected: re-estimate when the correction has drifted by this much (cost units)

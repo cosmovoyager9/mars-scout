@@ -14,8 +14,12 @@ import numpy as np
 
 ROS_SETUP = "/opt/ros/jazzy/setup.bash"
 SYSTEMS = Path(__file__).resolve().parents[1] / "gazebo" / "systems"  # our Gazebo plugins
-# Simulate as fast as the computer can instead of in real time.
-FAST = '<physics name="fast" type="ignored"><max_step_size>0.001</max_step_size><real_time_factor>0</real_time_factor></physics>'
+# Physics settings of every world: 1 ms steps and the PGS contact solver. With the engine's default solver (Dantzig)
+# the standing rover slid down slopes of 29 degrees that wheel friction 1 holds to 45 (docs/GAZEBO.md).
+PHYSICS = ('<physics name="{name}" type="ignored"><max_step_size>0.001</max_step_size><real_time_factor>{factor}</real_time_factor>'
+           "<dart><solver><solver_type>pgs</solver_type></solver></dart></physics>")  # fmt: skip
+REAL_TIME = PHYSICS.format(name="real_time", factor=1)
+FAST = PHYSICS.format(name="fast", factor=0)  # as fast as the computer can
 
 
 @contextmanager

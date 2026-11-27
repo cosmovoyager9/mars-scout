@@ -43,7 +43,7 @@ def describe(label: str, prior: Belief, truth: Truth) -> None:
     rates = prior_error_rates(prior.hazard, truth.hazard)
     error = prior.terrain.height - truth.terrain.height
     print(f"  {label:17s} height error std {error.std():.2f} m | slope median {np.median(slope):.2f}, p95 {np.percentile(slope, 95):.2f} deg"
-          f" | median cost {np.median(prior.cost[~prior.hazard]):.3f} | hazard {rates['prior_hazard_pct']:.3f} %"
+          f" | median cost {np.median(prior.ground[~prior.hazard]):.3f} | hazard {rates['prior_hazard_pct']:.3f} %"
           f" | missed {100 * rates['missed_rate']:.1f} % | false {100 * rates['false_rate']:.1f} %"
           f" | uncertainty mean {prior.uncertainty.mean():.3f}")
 
@@ -53,17 +53,17 @@ def main() -> None:
         cfg = load_config("configs/default.yaml", name)
         trav_cfg, prior_cfg = cfg["traversability"], cfg["prior"]
         terrain = load_dem(cfg["terrain"]["dem_file"])
-        truth = Truth.from_terrain(terrain, trav_cfg)
+        truth = Truth.from_terrain(terrain, trav_cfg, cfg["footprint"])
         slope = slope_deg(terrain.height, terrain.cell_m)
         print(f"\n{name}: truth slope median {np.median(slope):.2f}, p95 {np.percentile(slope, 95):.2f} deg, "
-              f"median cost {np.median(truth.cost[~truth.hazard]):.3f}, hazard {100 * truth.hazard.mean():.3f} %")
+              f"median cost {np.median(truth.ground[~truth.hazard]):.3f}, hazard {100 * truth.hazard.mean():.3f} %")
         print(f"  prior settings: {prior_cfg}")
 
-        ctx = prior_from_config(terrain, {**prior_cfg, "source": "ctx"}, trav_cfg, seed=0)
+        ctx = prior_from_config(terrain, {**prior_cfg, "source": "ctx"}, trav_cfg, 0, cfg["footprint"])
         describe("real CTX", ctx, truth)
         save_figure(name, truth, ctx)
         for seed in SEEDS:
-            describe(f"simulated, seed {seed}", prior_from_config(terrain, {**prior_cfg, "source": "simulated"}, trav_cfg, seed), truth)
+            describe(f"simulated, seed {seed}", prior_from_config(terrain, {**prior_cfg, "source": "simulated"}, trav_cfg, seed, cfg["footprint"]), truth)
 
 
 if __name__ == "__main__":

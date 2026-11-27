@@ -42,7 +42,7 @@ def main() -> None:
     missions, best = load_run(folder, [args.patch])
     cfg = load_config("configs/default.yaml", args.patch)
     terrain = from_config(cfg["terrain"], cfg["seed"])
-    truth = Truth.from_terrain(terrain, cfg["traversability"])
+    truth = Truth.from_terrain(terrain, cfg["traversability"], cfg["footprint"])
 
     def route(pair: int, strategy: str) -> dict:
         return np.load(folder / "routes" / f"{args.patch}_{pair:02d}_{strategy}_{args.planner}.npz")
@@ -65,16 +65,16 @@ def main() -> None:
             break
 
     for rank, (percent, gap, pair, strategy) in enumerate(shown, 1):
-        alone, scouted = route(pair, "none")["path"], route(pair, strategy)
-        with_scout, flights = scouted["path"], scouted["flights"]
+        alone, scouted = route(pair, "none")["track"], route(pair, strategy)
+        with_scout, flights = scouted["track"], scouted["flights"]
         apart = apart_cells(alone, with_scout) * terrain.cell_m
         split = int(np.argmax(apart > 5))  # first cell of the lone route more than 5 m from the scouted one
         print(f"  {rank}. pair {pair}, {strategy}: {percent:+.2f} % of best-route cost ({gap:+.1f} cost units); routes up to {apart.max():.0f} m apart, "
               f"{(apart > 5).sum() * terrain.cell_m:.0f} m of the lone route more than 5 m from the scouted one, first after {split} moves; {len(flights)} flights")
         fig, ax = plt.subplots(figsize=(9, 9))
         cells = np.vstack([alone, with_scout])
-        r0, c0 = np.maximum(cells.min(axis=0) - 60, 0)
-        r1, c1 = cells.max(axis=0) + 60
+        r0, c0 = np.maximum(np.floor(cells.min(axis=0)).astype(int) - 60, 0)
+        r1, c1 = np.ceil(cells.max(axis=0)).astype(int) + 60
         shade = ax.imshow(np.where(truth.hazard, np.nan, truth.cost)[r0:r1, c0:c1], cmap="Greys", vmin=1, vmax=2.5, extent=(c0, c1, r1, r0))
         ax.imshow(np.where(truth.hazard, 1.0, np.nan)[r0:r1, c0:c1], cmap="Reds", vmin=0, vmax=1.3, extent=(c0, c1, r1, r0))
         for k, flight in enumerate(flights):

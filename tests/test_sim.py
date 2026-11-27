@@ -4,15 +4,16 @@ import numpy as np
 import pytest
 
 from marsscout.belief import Belief, Truth
-from marsscout.planners import path_cost
-from marsscout.sim import MissionResult, run_mission
+from marsscout.planners import track_cost
+from marsscout.sim import Mission, MissionResult, run_mission
 from marsscout.terrain import Terrain
+from marsscout.traversability import inflation
 
-MISSION = {"start_m": [5.0, 5.0], "goal_m": [50.0, 30.0], "sensor_radius_m": 3.0, "max_steps": 500,
+MISSION = {"start_m": [5.0, 5.0], "goal_m": [50.0, 30.0], "sensor_radius_m": 5.0, "mast_height_m": 2.0, "shortcut_reach_m": 30.0, "hidden_cost": 3.0, "max_steps": 500,
            "planner": "astar", "replan_cost_rise": 0.0,
            "unseen_cost": "prior", "bias_tolerance": 0.01}
 HELI = {"max_flight_s": 90.0, "max_range_m": 40.0, "speed_m_s": 5.0, "takeoff_landing_s": 20.0, "recharge_steps": 10,
-        "max_landing_slope_deg": 10.0, "max_landing_step_m": 0.13, "pad_radius_m": 2.0, "scan_radius_m": 4.0}
+        "max_landing_slope_deg": 10.0, "max_landing_step_m": 0.13, "pad_radius_m": 2.0, "scan_radius_m": 7.0}
 
 
 def config(strategy: str = "none", **mission: object) -> dict:
@@ -35,8 +36,11 @@ def test_rover_replans_around_a_wall_it_did_not_know(planner: str) -> None:
     truth, belief = flat_world(slice(0, 40))
     result = run_mission(truth, belief, config(planner=planner))
     assert result.reached_goal and result.risk_events == 0 and result.replans >= 1
-    assert all(max(abs(a[0] - b[0]), abs(a[1] - b[1])) == 1 for a, b in zip(result.path, result.path[1:]))
+    assert all(math.dist(a, b) <= 1.0 + 1e-9 for a, b in zip(result.track, result.track[1:]))  # one cell's length per step
     assert all(belief.uncertainty[cell] == 0.0 for cell in result.path)
+    # Straight lines, not a staircase: at most a tenth longer than the two straight legs around the wall's end.
+    length = sum(math.dist(a, b) for a, b in zip(result.track, result.track[1:]))
+    assert length < 1.1 * (math.dist((5, 5), (20, 40)) + math.dist((20, 40), (50, 30)))
 
 
 def test_rover_stops_when_no_route_is_left() -> None:
@@ -90,7 +94,7 @@ def test_scouting_flights_stay_within_the_rules(strategy: str) -> None:
 def test_scouting_keeps_the_rover_out_of_a_dead_end(strategy: str) -> None:
     truth, alone = pocket_mission("none")
     _, scouted = pocket_mission(strategy)
-    assert path_cost(truth.cost, scouted.path) < 0.8 * path_cost(truth.cost, alone.path)
+    assert track_cost(truth.cost, np.array(scouted.track)) < 0.8 * track_cost(truth.cost, np.array(alone.track))
 
 
 def test_bias_correction_learns_that_unseen_ground_costs_more_than_the_prior_says() -> None:
@@ -99,3 +103,48 @@ def test_bias_correction_learns_that_unseen_ground_costs_more_than_the_prior_say
     result = run_mission(truth, belief, config(unseen_cost="bias_corrected", max_steps=5))
     assert result.bias_updates == 1  # the first look is enough; later looks agree with it
     assert np.allclose(belief.cost, 1.5)
+
+
+def test_rover_backs_out_when_a_hazard_turns_up_right_beside_it() -> None:
+    # A hazard hidden in a 2 m dip: the mast camera sees into it only from the rim, when the rover's body is already too close.
+    shape = (40, 40)
+    height = np.zeros(shape)
+    height[18:23, 18:23] = -2.0
+    hazard = np.zeros(shape, dtype=bool)
+    hazard[20, 20] = True
+    foot = {"half_width_m": 1.35, "turning_radius_m": 1.9, "soft_cost": 1.0}
+    truth = Truth(Terrain(height, 1.0), 1.0 + inflation(hazard, 1.0, **foot), hazard, np.where(hazard, np.inf, 1.0))
+    belief = Belief(Terrain(np.zeros(shape), 1.0), np.ones(shape), np.ones(shape), np.zeros(shape, dtype=bool), foot)
+    result = run_mission(truth, belief, config(planner="dstar_lite", replan_cost_rise=-np.inf, start_m=[20.0, 5.0], goal_m=[20.0, 35.0], sensor_radius_m=8.0))
+    assert result.reached_goal and result.risk_events == 0
+    assert min(math.dist(point, (20, 20)) for point in result.track) >= 1.85  # never closer than its half-width to the hazard's edge
+
+
+def test_a_rover_carried_onto_known_no_go_ground_gives_up_that_passage_and_in_the_end_the_mission() -> None:
+    # A wall with one gap, known from the start. Something (a real controller's drift) keeps putting the rover on the no-go
+    # ground beside the gap: it must not try the same passage for ever.
+    shape = (40, 40)
+    cost, hazard = np.ones(shape), np.zeros(shape, dtype=bool)
+    hazard[20, :18] = hazard[20, 23:] = True
+    cost[hazard] = np.inf
+    truth = Truth(Terrain(np.zeros(shape), 1.0), cost, hazard)
+    belief = Belief(Terrain(np.zeros(shape), 1.0), np.zeros(shape), cost.copy(), hazard.copy())
+    mission = Mission(truth, belief, config(planner="dstar_lite", replan_cost_rise=-np.inf, start_m=[10.0, 20.0], goal_m=[30.0, 20.0]))
+    for _ in range(9):
+        assert mission.think()
+        mission.move_to(mission.next_position())
+    assert mission.cell == (19, 20)
+    mission.move_to((20.0, 22.6))  # carried sideways onto the wall beside the gap
+    assert mission.think() and mission.result.strays == 1 and mission.retreat is not None  # it backs out ...
+    assert not np.isfinite(belief.cost[20, 21]) and not np.isfinite(belief.cost[20, 22])  # ... and gives up that side of the gap
+    mission.move_to(mission.next_position())
+    assert mission.think() and (20, 21) not in mission.plan and (20, 22) not in mission.plan  # the next route keeps away from it
+
+    # Carried off again and again, it stops and the mission fails instead of trying for ever.
+    for strays in range(2, 12):
+        mission.move_to((20.0, 16.0))
+        if not mission.think():
+            break
+        mission.move_to(mission.next_position())
+        mission.think()
+    assert strays == 6 and not mission.result.reached_goal

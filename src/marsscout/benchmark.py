@@ -8,7 +8,9 @@ only to place the missions, identically for every strategy.
 
 from __future__ import annotations
 
+import csv
 import math
+from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -47,4 +49,10 @@ def sample_pairs(truth: Truth, bench_cfg: dict[str, Any]) -> list[tuple[Cell, Ce
 def fresh_copy(prior: Belief) -> Belief:
     """A mission changes its belief in place, so each one starts from its own copy of the prior."""
     terrain = Terrain(prior.terrain.height.copy(), prior.terrain.cell_m)
-    return Belief(terrain, prior.uncertainty.copy(), prior.cost.copy(), prior.hazard.copy())
+    return Belief(terrain, prior.uncertainty.copy(), prior.ground.copy(), prior.hazard.copy(), prior.footprint, seen=prior.seen.copy())
+
+
+def load_pairs(path: str | Path) -> list[tuple[Cell, Cell]]:
+    """Start/goal pairs kept in a file (configs/pairs/): the ones the first benchmark drew, so that every later run uses the same."""
+    with open(path, newline="", encoding="utf-8") as f:
+        return [((int(row["start_row"]), int(row["start_col"])), (int(row["goal_row"]), int(row["goal_col"]))) for row in csv.DictReader(f)]

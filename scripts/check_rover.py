@@ -148,8 +148,9 @@ def main() -> None:
     z = hm.z()[row, col]
     world_dir = Path(args.world_dir).resolve()
     name = f"jezero_{args.patch}"
-    include = f"{gz_tools.FAST}\n<include><uri>file://{ROVER}</uri><pose>{x} {y} {z + 0.3} 0 0 0</pose></include>\n</world>"
-    text = (world_dir / f"{name}.sdf").read_text(encoding="utf-8").replace("</world>", include)
+    include = f"<include><uri>file://{ROVER}</uri><pose>{x} {y} {z + 0.3} 0 0 0</pose></include>\n</world>"
+    text = (world_dir / f"{name}.sdf").read_text(encoding="utf-8").replace("</world>", include).replace(gz_tools.REAL_TIME, gz_tools.FAST)
+    assert gz_tools.FAST in text, "world file without the standard physics line: run scripts/make_gazebo_world.py again"
     print(f"{name}: rover put down at the mission start, x {x:.0f} m, y {y:.0f} m, ground at z {z:.2f} m, facing east")
     run(text, name, world_dir, rover, [(stand, "at rest on the terrain", ground), *drives])
 

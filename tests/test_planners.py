@@ -4,7 +4,7 @@ import numpy as np
 from scipy.sparse import lil_matrix
 from scipy.sparse.csgraph import dijkstra
 
-from marsscout.planners import DStarLite, astar, path_cost
+from marsscout.planners import DStarLite, astar, line_cost, path_cost, shortcut, smooth, track_cost
 
 
 def reference_cost(cost: np.ndarray, start: tuple[int, int], goal: tuple[int, int]) -> float:
@@ -81,3 +81,33 @@ def test_dstar_lite_matches_astar_while_the_map_changes_and_the_rover_moves() ->
                 assert path[0] == start and path[-1] == goal
                 assert np.isclose(path_cost(cost, path), path_cost(cost, expected))
                 start = path[1] if len(path) > 2 else start
+
+
+def test_line_cost_is_length_times_the_ground_under_it() -> None:
+    cost = np.ones((10, 10))
+    cost[:, 5:] = 3.0
+    assert np.isclose(line_cost(cost, 2.0, 0.0, 2.0, 9.0), 4.5 + 3 * 4.5)  # the boundary between the columns is at 4.5
+    assert np.isclose(line_cost(cost, 0.0, 0.0, 3.0, 4.0), 5.0)
+    cost[4, 2] = np.inf
+    assert np.isinf(line_cost(cost, 4.0, 0.0, 4.0, 4.0)) and np.isfinite(line_cost(cost, 3.0, 0.0, 3.0, 4.0))
+    assert np.isclose(track_cost(np.ones((10, 10)), np.array([[0.0, 0.0], [3.0, 4.0], [3.0, 9.0]])), 10.0)
+
+
+def test_smoothing_straightens_a_staircase_but_never_through_blocked_or_costlier_ground() -> None:
+    open_ground = np.ones((40, 40))
+    stairs = astar(open_ground, (2, 2), (12, 32))
+    assert np.array_equal(smooth(open_ground, stairs, reach=60), [[2, 2], [12, 32]])  # one straight line
+    assert len(smooth(open_ground, stairs, reach=10)) == 4  # looking only 10 cells ahead: three legs
+
+    walled = np.ones((40, 40))
+    walled[20, :30] = np.inf
+    legs = smooth(walled, astar(walled, (5, 5), (35, 5)), reach=60)
+    assert np.isfinite(track_cost(walled, legs)) and len(legs) <= 6
+    assert track_cost(walled, legs) < path_cost(walled, astar(walled, (5, 5), (35, 5)))
+
+    # A costly band the grid route goes around: the straight line through it would cost more, so it is not taken.
+    band = np.ones((40, 40))
+    band[10:30, 5:35] = 6.0
+    around = astar(band, (20, 2), (20, 37))
+    assert track_cost(band, smooth(band, around, reach=60)) <= path_cost(band, around) < line_cost(band, 20.0, 2.0, 20.0, 37.0)
+    assert shortcut(band, 20.0, 2.0, np.array(around), 60) < len(around) - 1

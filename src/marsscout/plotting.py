@@ -22,7 +22,7 @@ def plot_mission(truth: Truth, belief: Belief, result: MissionResult, title: str
 
     hazard_rows, hazard_cols = np.nonzero(truth.hazard)
     ax.scatter(hazard_cols, hazard_rows, s=1, c="red", label="true hazard")
-    path = np.array(result.path)
+    path = np.array(result.track)
     ax.plot(path[:, 1], path[:, 0], c="yellow", lw=1.5, label="rover path")
     for i, flight in enumerate(result.flights):
         legs = np.array(flight)

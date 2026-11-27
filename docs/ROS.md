@@ -20,9 +20,24 @@ Each time, in a terminal without `.venv` activated:
 | `strategy` | `uncertainty_driven` | `none`, `fixed_lookahead` or `uncertainty_driven` |
 | `unseen_cost` | `bias_corrected` | `prior` or `bias_corrected` |
 | `speed` | `0.0422` | rover top speed in m/s. The default is the real rover's (152 m/h); `0.5` is about 12 times faster and is not realistic |
+| `follow` | `false` | the Gazebo window's camera follows the rover (`follow_offset`: where it sits relative to the rover, default 6 m west, 6 m north, 4.5 m up) |
+| `note` | empty | a line of text shown in RViz above the route |
 | `window`, `rviz` | `true` | show the Gazebo window / RViz |
 
-When the mission ends, the mission node writes a summary to `results/ros/last_mission.json`.
+When the mission ends, the mission node writes a summary to `results/ros/last_mission.json`. Whenever `speed` is not the real rover's, RViz shows "Rover shown at N× real speed (flights not sped up)".
+
+## Demo
+
+    ros2 launch marsscout_ros demo.launch.py                    # with scouting
+    ros2 launch marsscout_ros demo.launch.py strategy:=none     # the same drive without the helicopter
+
+A 173 m drive on the rough patch, from cell (417, 700) to (534, 828), with the rover at 0.422 m/s, **ten times its real top speed**; the Gazebo camera follows the rover and RViz carries the labels "Demo route chosen to illustrate a case where scouting changes the route" and "Rover shown at 10x real speed (flights not sped up)". Before the rover moves, the helicopter scans 155 m along the planned route, across a field of hazards the orbital map does not show; the plan then goes around the field (grey line in RViz: the plan before the scan; green: after).
+
+**The route was chosen because scouting changes it; it is an illustration, not a result.** It is a stretch of benchmark pair 15 of the rough patch, the pair where scouting lowered the route cost most in the first benchmark run (`python scripts/find_demo_routes.py`). With the core library alone (`python scripts/find_demo_stretch.py --start 417 700 --goal 534 828`), the rover without a helicopter works its way through the hazard field and the scouted route costs far less; the figures are in `results/demo_stretch.txt`.
+
+Checked in Gazebo on 2026-11-28 without windows (`results/ros/pair15_stretch_10x.json`): goal reached after 181.9 m and 546 s of simulated time, 2 flights (192 m flown), no hazard under the rover's body, no stray, route cost along the track 302.8. The rover's distance from the leg it was on: median 0.01 m, 95 % 0.14 m; largest 0.55 m, at a moment when the plan had just changed. A second stretch on gentler ground, (559, 912) → (695, 1015), was checked the same way earlier the same day, with an aim-point rule that was later removed (`results/ros/demo_rough_10x.json`): goal reached after 171.7 m, 2 flights, no hazard under the body. One run each, at ten times real speed.
+
+Two earlier attempts on this stretch failed, and each led to a fix: the rover tipped over backwards on a 29° climb (the model's mass sat too high and the planner let a point rover pass 1 m from hazards: `GAZEBO.md`, tilt), and later it went back and forth beside the hazard field without end (the route moved with a rover that slipped sideways, and a failed passage was tried again and again).
 
 ## Nodes
 
@@ -35,8 +50,8 @@ When the mission ends, the mission node writes a summary to `results/ros/last_mi
      └──────────────────────── rover's true pose ◄───────────────────────────────────┘
 ```
 
-- **`mission`** (`mission_node.py`): the brain. It owns the core library's `Mission` (truth, belief, planner, scouting strategy). Each time the rover reaches the next 1 m cell of its planned route (it is then nearer to that cell's centre than to the previous one's) it runs one mission step there: sense the ground within the rover's camera range, replan (D* Lite), and let the strategy decide on a flight. It sends the route to the rover driver and a flight to the pilot, and holds the rover until the helicopter has landed (in the core library a flight takes no rover time). It also puts both robots into Gazebo at the start, scores the drive on the rover's true position and publishes everything RViz shows.
-- **`rover_driver`** (`rover_driver.py`): the driver. Ten times a second it compares the rover's pose with the route, picks a forward speed and turn rate (pure pursuit: aim at the route point 3 m ahead), and turns them into a steering angle and spin for each wheel (`marsscout.drive`). No route: stand still.
+- **`mission`** (`mission_node.py`): the brain. It owns the core library's `Mission` (truth, belief, planner, scouting strategy). Every metre the rover drives it runs one mission step: sense the ground in line of sight of the mast camera, replan (D* Lite), and let the strategy decide on a flight. The mission takes the rover to be at the nearest point of the straight leg it is on (unless it is more than 1 m beside it), so the leg stays where it is and the driver steers back onto it. It sends the route to the rover driver and a flight to the pilot, and holds the rover until the helicopter has landed (in the core library a flight takes no rover time). It also puts both robots into Gazebo at the start, scores the drive on the rover's true position and publishes everything RViz shows.
+- **`rover_driver`** (`rover_driver.py`): the driver. Ten times a second it compares the rover's pose with the route, picks a forward speed and turn rate (pure pursuit: aim at the route point 4 s of driving ahead, at least 1.5 m), and turns them into a steering angle and spin for each wheel (`marsscout.drive`). No route: stand still.
 - **`helicopter_pilot`** (`helicopter_pilot.py`): the pilot. The helicopter is kinematic, so "flying" means telling Gazebo twenty times a second where it is: straight up, along the flight's points at 5 m/s and 5 m above the ground, straight down. Flight time is the core library's (20 s for take-off and landing + distance / speed). It spins the rotors, draws the strip being scanned for RViz as it goes (removed on landing, when the belief map shows what was found), and reports when it has landed.
 - **`parameter_bridge`** (from `ros_gz_bridge`, not ours): the interpreter between Gazebo's messages and ROS's: clock and rover pose into ROS, wheel, steering and rotor commands and the "create" and "set pose" services into Gazebo.
 - **RViz**: the top-down map view (`rviz/mission.rviz`).
@@ -48,14 +63,16 @@ Our three nodes run with the project's own Python (`.venv`): the core library ne
 | Topic | Type | From → to | Content |
 |---|---|---|---|
 | `/model/rover/pose` | `geometry_msgs/PoseStamped` | Gazebo → mission, rover_driver | the rover's true pose, 20 Hz |
-| `/plan` | `nav_msgs/Path` | mission → rover_driver, RViz | route still to drive; empty = stop |
+| `/plan` | `nav_msgs/Path` | mission → rover_driver, RViz | the way ahead as straight legs, a point every metre; empty = stop |
+| `/plan_before_scan` | `nav_msgs/Path` | mission → RViz | the route as it was when the latest flight took off |
+| `/label` | `visualization_msgs/Marker` | mission → RViz | text above the route: the launch file's `note` and the speed-up |
 | `/driven` | `nav_msgs/Path` | mission → RViz | the rover's true track so far, a point every 0.25 m |
 | `/flight` | `nav_msgs/Path` | mission → helicopter_pilot | a flight as points 1 m apart, z = ground height |
 | `/flight_done` | `std_msgs/Empty` | helicopter_pilot → mission | the helicopter has landed |
 | `/belief/cost` | `nav_msgs/OccupancyGrid` | mission → RViz | believed driving cost on a square-root scale: 0 = cost 1 (flat and smooth), 100 = cost 2.5 or more; −128 = hazard |
 | `/belief/unseen` | `nav_msgs/OccupancyGrid` | mission → RViz | 1 = known from the orbital map only, 0 = seen up close by the rover or the helicopter |
 | `/scan_strips` | `visualization_msgs/MarkerArray` | helicopter_pilot → RViz | the strip of ground being scanned, growing during a flight, removed on landing |
-| `/tf` | transform `map` → `rover` | mission → RViz | the rover's true pose as a frame (a view can follow it) |
+| `/tf`, `/tf_static` | transforms `map` → `rover`, `map` → `mission_centre` | mission → RViz | the rover's true pose as a frame; the point halfway between start and goal, which the RViz view looks at |
 | `/ends`, `/rover/pose2d`, `/helicopter/pose2d` | markers, poses | → RViz | start and goal, robot positions on the map |
 | `/model/rover/joint/wheel_*_joint/cmd_vel`, `.../steer_*_joint/cmd_pos` | `std_msgs/Float64` | rover_driver → Gazebo | wheel spin (rad/s), steering angle (rad) |
 | `/model/helicopter/joint/rotor_*_joint/cmd_vel` | `std_msgs/Float64` | helicopter_pilot → Gazebo | rotor spin |
@@ -66,7 +83,7 @@ Frame `map` is the Gazebo world frame (x east, y north). RViz is flat: heights t
 
 - **Ground:** the belief's driving cost in grey: white = easy, darker = costlier (steeper or rougher), **red = hazard**. The values −128 and 0–100 are chosen to get exactly these colours from RViz's fixed "map" colour table.
 - **Blue tint:** ground known from the orbital map only. It looks smooth and nearly hazard-free because the orbital map cannot see metre-scale detail. Where the rover's cameras or a helicopter scan have seen the ground, the tint is gone and the true detail shows.
-- **Light blue band:** the strip the helicopter is scanning right now. **Green line:** planned route. **Magenta line:** the rover's true track. Orange arrow: rover; cyan arrow: helicopter (in flight); blue and green discs: start and goal.
+- **Light blue band:** the strip the helicopter is scanning right now. **Green line:** planned route. **Grey line:** the planned route as it was before the latest scan. **Magenta line:** the rover's true track. Orange arrow: rover; cyan arrow: helicopter (in flight); blue and green discs: start and goal.
 
 ## What is simplified
 
@@ -74,30 +91,17 @@ Frame `map` is the Gazebo world frame (x east, y north). RViz is flat: heights t
 - **Perfect sensing, as in the core library:** "seeing" copies the truth map into the belief around the rover and under a flight; no camera is simulated.
 - **A flight is instant for the mission and takes time only in Gazebo:** the belief gets the whole scan when the flight is decided; the rover waits and RViz shows the scan when the helicopter has landed.
 - **The helicopter starts 4 m east of the rover** instead of on the same cell, so the two models don't overlap.
-- **The rover does not move cell to cell.** The mission steps through the cells of the planned route as the rover passes them (45 on the default route, as in the core library), while the rover itself drives smoothly, rounds the route's corners and crosses other cells. Distance, route cost (metres × the true cost of the cell under the rover) and hazard cells entered are therefore measured on the rover's true track.
-- **The rover counts as a point** at its centre for cost and hazards, as in the core library; its wheels are about 1.1 m to either side.
-- **Routes follow the grid:** the planner moves between neighbouring cells, so a route consists of stretches in 8 directions (see "Limits" in [`RESULTS.md`](RESULTS.md)); the driver rounds the corners but does not straighten the route.
+- **Scoring on the true track.** Distance, route cost (metres × the true cost of the ground under the rover's centre) and hazard entries (a true hazard closer than the 1.35 m half-width, as in the benchmark) are measured on the rover's true position; the summary also gives its distance from the leg it was on (`off_line_m`).
+- **The rover's body is a disc** of its half-width for hazards, as in the core library.
+- **A rover that cannot hold its route** (it finds itself on ground it knew to be no-go) backs out, gives that passage up and plans another way; after five such strays the mission ends as failed.
 
 ## Checked
 
-A 60 m mission per patch (default start and goal, `uncertainty_driven`, `bias_corrected`, `speed:=0.5`, no windows), against the core library alone on the same mission (2026-11-27; `results/ros/landing_60m_speed0.5.json`, `results/ros/rough_60m_speed0.5.json`):
-
-| | landing, in Gazebo | landing, core library alone | rough, in Gazebo | rough, core library alone |
-|---|---|---|---|---|
-| Reached the goal | yes | yes | yes | yes |
-| Distance | 60.3 m driven, 45 route cells | 45 moves | 60.1 m driven, 45 route cells | 45 moves |
-| True route cost | 68.9 (along the track) | 70.3 | 100.9 (along the track) | 103.5 |
-| Flights | 1, 53.2 m | 1, 53.2 m | 0 | 0 |
-| Hazard cells entered | 0 | 0 | 0 | 0 |
-| Simulated time | 161 s | – | 133 s | – |
-
-One mission per patch at 12 times the real rover's top speed: a check that the pieces work together, not a result. No flight happened on the rough patch because no landing pad was known at that start, in Gazebo as in the core library.
-
-With the Gazebo window and RViz open the same landing mission also completed on 2026-11-26 (before the route-following and display changes of 2026-11-27); the simulation then ran at 0.37 of real time (one measurement).
+The two 60 m missions of step 20 (default start and goal, one per patch) were last run on 2026-11-27, before the planner and follower changes of the fix round; the runs that check the present code are the two under "Demo".
 
 ## Known issues (WSL2)
 
-- Only one mission at a time: a second Gazebo on the same machine publishes on the same topics and the two missions mix.
-- RViz prints one error when it first draws a map ("indexed_8bit_image ... active samplers with a different type refer to the same texture image unit"), with the graphics card and with software drawing alike.
-- Gazebo's window once crashed in the graphics driver when RViz started in the same instant; the launch file now starts RViz 8 s later, and the crash has not come back in the one run since.
+- Only one mission at a time: a second Gazebo on the same machine publishes on the same topics and the two missions mix. The launch file refuses to start while another Gazebo is running.
+- RViz prints one error when it first draws a map ("indexed_8bit_image ... active samplers with a different type refer to the same texture image unit"), with the graphics card and with software drawing alike, every time. It comes from RViz's own shader for map displays; the maps are drawn correctly. Cause not looked for further.
+- Gazebo's window once crashed in the graphics driver when RViz started in the same instant (2026-11-26). Three tries to repeat that on 2026-11-28 (both started together) gave no crash, so the cause is unknown; the launch file still starts RViz 8 s after Gazebo.
 - ROS does not accept Gazebo's default steering topic names (a name part that is just "0"); the rover model names them `.../steer_<wheel>_joint/cmd_pos`.

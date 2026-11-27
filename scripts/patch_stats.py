@@ -21,7 +21,6 @@ from marsscout.helicopter import safe_pads
 from marsscout.terrain import load_dem
 from marsscout.traversability import (
     NEIGHBOUR_OFFSETS,
-    neighbour_slices,
     roughness_m,
     slope_deg,
     step_height_m,
@@ -34,8 +33,8 @@ ROUGHNESS_LIMITS = (0.05, 0.10, 0.20)
 def raw_step_m(height: np.ndarray) -> np.ndarray:
     step = np.zeros_like(height)
     for d_row, d_col in NEIGHBOUR_OFFSETS:
-        cells, neighbours = neighbour_slices(d_row, d_col, height.shape)
-        step[cells] = np.maximum(step[cells], np.abs(height[neighbours] - height[cells]))
+        neighbour = np.roll(height, (-d_row, -d_col), axis=(0, 1))
+        step[1:-1, 1:-1] = np.maximum(step, np.abs(neighbour - height))[1:-1, 1:-1]  # the border would wrap around
     return step
 
 
@@ -73,7 +72,7 @@ def main() -> None:
               f"> 15 deg {percent(slope > 15).strip()}; relief {np.ptp(terrain.height):.1f} m")
         print(f"  slope alone              {percent(slope > max_slope)}")
         print(f"  raw step alone           {percent(raw > max_step)}")
-        print(f"  detrended step alone     {percent(step > max_step)}")
+        print(f"  step alone               {percent(step > max_step)}")
         for limit in ROUGHNESS_LIMITS:
             total = (slope > max_slope) | (rough > limit) | (step > max_step)
             print(f"  roughness > {limit:.2f} alone {percent(rough > limit)}   total hazard {percent(total)}")
@@ -81,7 +80,10 @@ def main() -> None:
         hazard = (slope > max_slope) | (rough > limits["max_roughness_m"]) | (step > max_step)
         save_figure(name, hazard)
 
-        truth = Truth.from_terrain(terrain, limits)
+        truth = Truth.from_terrain(terrain, limits, cfg["footprint"])
+        foot = cfg["footprint"]
+        print(f"  a hazard under the rover's body (closer than {foot['half_width_m']} m)   {percent(truth.contact)}")
+        print(f"  no-go for the planner (closer than {foot['half_width_m'] + foot['tracking_margin_m']:.2f} m)        {percent(~np.isfinite(truth.cost))}")
         print(f"  helicopter: safe landing pads {percent(safe_pads(truth, heli)).strip()} of cells "
               f"(slope <= {heli['max_landing_slope_deg']} deg, step <= {heli['max_landing_step_m']} m within {heli['pad_radius_m']} m)")
 

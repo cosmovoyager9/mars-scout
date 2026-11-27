@@ -197,6 +197,10 @@ What holds and what does not:
 - Sensitivity runs change one setting at a time and cannot show interactions.
 - Routes follow the grid's 8 directions; see "Check made after the results: grid routes".
 
+## Future work
+
+- **A third, harder terrain patch.** Both experiments used two patches, and on neither was the rover ever blocked or endangered. The rule that picked the rough patch (see `DATA.md`) also names a harder candidate: the 2 km window closest to the 97.5th percentile of its roughness score, centred at 18.499° N, 77.273° E. On the 20 m orbital map its slopes are: median 14.2°, 95th percentile 23.8°, relief 295 m (rough patch: 9.1°, 22.2°, 397 m; landing patch: 2.0°, 4.8°, 53 m). It was not downloaded or run: its 1 m statistics, its share of hazards and landing pads, and whether enough start/goal pairs have a route at all are unknown.
+
 ## Reproduce
 
 ```bash

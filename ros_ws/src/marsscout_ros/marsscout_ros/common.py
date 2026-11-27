@@ -40,3 +40,6 @@ def run_node(node_class: type[Node]) -> None:
         rclpy.spin(node_class())
     except (KeyboardInterrupt, ExternalShutdownException):
         pass
+    except Exception:
+        if rclpy.ok():  # a real error; once shutdown has begun, rclpy's own complaints about it are noise
+            raise

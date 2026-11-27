@@ -8,6 +8,11 @@ cheapest-path answer:
 
 The search loops are compiled with numba: in plain Python one plan across a 2 km, 1 m grid
 took 42-70 s, far too slow for replanning.
+
+A grid route can only turn in steps of 45 degrees, so it zigzags where a rover would drive
+straight. `shortcut` and `smooth` straighten it: a stretch of the route is replaced by the
+straight line between its ends wherever that line crosses no blocked cell and costs no more
+than the stretch it replaces. `track_cost` prices any such route of straight legs.
 """
 
 from __future__ import annotations
@@ -91,6 +96,79 @@ def astar(cost: np.ndarray, start: Cell, goal: Cell) -> list[Cell]:
     while path[-1] != start_index:
         path.append(int(parent[path[-1]]))
     return [divmod(index, cols) for index in reversed(path)]
+
+
+@njit(cache=True)
+def line_cost(cost: np.ndarray, r0: float, c0: float, r1: float, c1: float) -> float:
+    """Cost of driving the straight line between two points (in cells): for every cell the line crosses,
+    the length inside it times that cell's cost. inf if it crosses a blocked cell."""
+    length = math.hypot(r1 - r0, c1 - c0)
+    if length == 0.0:
+        return 0.0
+    # Walk from cell border to cell border; borders lie halfway between cell centres. t runs from 0 to 1 along the line.
+    row, col = int(math.floor(r0 + 0.5)), int(math.floor(c0 + 0.5))
+    d_row, d_col = r1 - r0, c1 - c0
+    step_row, step_col = (1 if d_row > 0 else -1), (1 if d_col > 0 else -1)
+    next_row = (row + 0.5 * step_row - r0) / d_row if d_row != 0.0 else np.inf  # t at which the line leaves this row of cells
+    next_col = (col + 0.5 * step_col - c0) / d_col if d_col != 0.0 else np.inf
+    per_row = abs(1.0 / d_row) if d_row != 0.0 else np.inf
+    per_col = abs(1.0 / d_col) if d_col != 0.0 else np.inf
+    total, t = 0.0, 0.0
+    while t < 1.0:
+        leave = min(next_row, next_col, 1.0)
+        if leave - t > 1e-12:  # a corner merely touched does not count
+            if cost[row, col] == np.inf:
+                return np.inf
+            total += cost[row, col] * (leave - t) * length
+        t = leave
+        if next_row <= next_col:
+            row += step_row
+            next_row += per_row
+        else:
+            col += step_col
+            next_col += per_col
+    return total
+
+
+@njit(cache=True)
+def track_cost(cost: np.ndarray, track: np.ndarray) -> float:
+    """Cost of driving straight from each point of the track (rows of [row, col], in cells) to the next."""
+    total = 0.0
+    for i in range(len(track) - 1):
+        total += line_cost(cost, track[i, 0], track[i, 1], track[i + 1, 0], track[i + 1, 1])
+    return total
+
+
+@njit(cache=True)
+def shortcut(cost: np.ndarray, row: float, col: float, route: np.ndarray, reach: int) -> int:
+    """Index of the furthest route cell, at most `reach` cells along, that can be driven to in a straight line
+    from (row, col) at no more cost than by following the route there. 0 only if even the next cell is blocked from here.
+
+    `route` starts with the cell the point lies in.
+    """
+    if len(route) < 2:
+        return 0
+    along = line_cost(cost, row, col, route[1, 0], route[1, 1])
+    if along == np.inf:
+        return 0
+    best = 1
+    for j in range(2, min(len(route), reach + 1)):
+        a, b = route[j - 1], route[j]
+        length = SQRT2 if a[0] != b[0] and a[1] != b[1] else 1.0
+        along += length * 0.5 * (cost[a[0], a[1]] + cost[b[0], b[1]])
+        if line_cost(cost, row, col, b[0], b[1]) <= along + 1e-9:
+            best = j
+    return best
+
+
+def smooth(cost: np.ndarray, path: list[Cell], reach: int) -> np.ndarray:
+    """The route as straight legs between as few of its cells as `shortcut` allows: points [row, col], first and last kept."""
+    route = np.array(path, dtype=np.int64).reshape(-1, 2)
+    points, i = [route[0]], 0
+    while i < len(route) - 1:
+        i += max(1, shortcut(cost, float(route[i, 0]), float(route[i, 1]), route[i:], reach))
+        points.append(route[i])
+    return np.array(points, dtype=float)
 
 
 class AStar:

@@ -48,17 +48,19 @@ def wheel_sdf(part: nasa_urdf.Part, out: Path, cfg: dict) -> str:
     return nasa_urdf.link_sdf(part, out, mass, np.zeros(3), np.array([tilt, spin, tilt]), collision)
 
 
-def chassis_sdf(part: nasa_urdf.Part, out: Path, mass: float) -> tuple[str, np.ndarray, np.ndarray]:
-    """Mass and collision are a box around the body itself, without the arm, mast and antenna around it."""
+def chassis_sdf(part: nasa_urdf.Part, out: Path, mass: float, mass_height_m: float) -> tuple[str, np.ndarray, np.ndarray]:
+    """Mass and collision are a box around the body itself, without the arm, mast and antenna around it.
+    The mass sits at the box's centre in plan, at `mass_height_m` above the ground (a calibration, see the config)."""
     body = next(v for v in part.visuals if v[2].name == "CHASSIS.gltf")
     low, high = nasa_urdf.box_in(body[1], *nasa_urdf.mesh_box(body[2]))
     centre, size = (low + high) / 2, high - low
+    mass_centre = np.array([centre[0], centre[1], mass_height_m])
     collision = f"""
       <collision name="collision">
         <pose>{" ".join(f"{v:.4f}" for v in centre)} 0 0 0</pose>
         <geometry><box><size>{" ".join(f"{v:.4f}" for v in size)}</size></box></geometry>
       </collision>"""
-    return nasa_urdf.link_sdf(part, out, mass, centre, nasa_urdf.box_inertia(mass, size), collision), low, high
+    return nasa_urdf.link_sdf(part, out, mass, mass_centre, nasa_urdf.box_inertia(mass, size), collision), low, high
 
 
 def arm_sdf(part: nasa_urdf.Part, out: Path, cfg: dict) -> str:
@@ -126,7 +128,7 @@ def main() -> None:
         sys.exit(f"wheels_xy_m in {args.config} does not match NASA's model:\n{axles.round(4)}")
 
     chassis_mass = cfg["total_mass_kg"] - sum(cfg["mass_kg"][kind(name)] for name in parts if name != "chassis")
-    chassis, low, high = chassis_sdf(parts["chassis"], out, chassis_mass)
+    chassis, low, high = chassis_sdf(parts["chassis"], out, chassis_mass, cfg["chassis_mass_height_m"])
     links = chassis + "".join(wheel_sdf(p, out, cfg) if kind(p.name) == "wheel" else arm_sdf(p, out, cfg)
                               for p in parts.values() if p.name != "chassis")  # fmt: skip
     model = nasa_urdf.write_model(out, "rover", links + "".join(joint_sdf(j, cfg) for j in joints) + motors_sdf(joints, cfg))

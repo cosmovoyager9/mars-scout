@@ -14,6 +14,7 @@ import numpy as np
 from PIL import Image
 from scipy.ndimage import map_coordinates
 
+import gz_tools
 from marsscout.config import load_config
 from marsscout.heightmap import PIXEL_MAX, Heightmap, from_terrain
 from marsscout.terrain import Terrain, from_config
@@ -95,7 +96,7 @@ def main() -> None:
     world = out / f"jezero_{args.patch}.sdf"
     world.write_text(Template(TEMPLATE.read_text(encoding="utf-8")).substitute(
         patch=args.patch, heightmap=image.name, relief=f"{hm.relief_m:.4f}",
-        visual_side=hm.side_m, collision_side=pixels * hm.cell_m, camera_pose=start_view(hm, terrain), hidden=HIDDEN,
+        visual_side=hm.side_m, collision_side=pixels * hm.cell_m, camera_pose=start_view(hm, terrain), hidden=HIDDEN, physics=gz_tools.REAL_TIME,
         texture=texture.name, sun_direction=" ".join(map(str, SUN_DIRECTION)),
     ), encoding="utf-8")
 

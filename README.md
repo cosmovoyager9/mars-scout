@@ -27,7 +27,7 @@ Sensors are perfect in this simulation, and the rover was never blocked on these
 
 ## Status
 
-Done: terrain, traversability, belief, A* and D* Lite planners, mission loop with replanning, helicopter, scouting strategies, benchmark and sensitivity runs, Gazebo world of both terrain patches, a driving rover and a kinematic helicopter in it, ROS 2 nodes that run a mission in Gazebo with RViz. Still to come: a recorded demo, wheel slip with an EKF, path-following controllers.
+Done: terrain, traversability, belief, A* and D* Lite planners, mission loop with replanning, helicopter, scouting strategies, benchmark and sensitivity runs, Gazebo world of both terrain patches, a driving rover and a kinematic helicopter in it, ROS 2 nodes that run a mission in Gazebo with RViz, a demo mission (`demo.launch.py`). Still to come: the recorded video, wheel slip with an EKF, path-following controllers.
 
 ## Setup
 
@@ -82,6 +82,8 @@ A mission in Gazebo with ROS 2 (see `docs/ROS.md`; run without `.venv` activated
 cd ros_ws && colcon build --symlink-install && cd ..
 source ros_ws/install/setup.bash
 ros2 launch marsscout_ros mission.launch.py speed:=0.5   # 60 m drive with one scouting flight; 0.5 m/s is 12x the real rover
+ros2 launch marsscout_ros demo.launch.py                 # the demo: 171 m on the rough patch, route chosen to illustrate a case
+                                                         # where scouting changes the route; rover at 10x real speed
 ```
 
 ## Layout

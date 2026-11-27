@@ -4,6 +4,7 @@ from marsscout.terrain import synthetic
 from marsscout.traversability import (
     cost_map,
     hazard_mask,
+    inflation,
     roughness_m,
     slope_deg,
     step_height_m,
@@ -36,15 +37,30 @@ def test_step_ignores_even_slope() -> None:
     assert np.allclose(step_height_m(tilted_plane())[1:-1, 1:-1], 0.0)
 
 
-def test_step_sees_a_rock_at_full_height_and_a_ledge_at_half() -> None:
+def test_step_sees_a_rock_and_a_ledge_at_full_height() -> None:
     rock = tilted_plane()
     rock[6, 6] += 1.0
     assert np.isclose(step_height_m(rock)[6, 6], 1.0)
 
-    # The local plane absorbs half of a sharp ledge: a known limit of this definition.
-    ledge = np.zeros((8, 10))
-    ledge[:, 5:] = 1.0
-    assert np.allclose(step_height_m(ledge)[:, 4:6], 0.5)
+    # A 0.40 m ledge reads 0.40 m, on flat ground and on a 22 degree slope alike.
+    for ground in (np.zeros((8, 10)), np.tile(0.4 * np.arange(10.0), (8, 1))):
+        ledge = ground.copy()
+        ledge[:, 5:] += 0.40
+        assert np.allclose(step_height_m(ledge)[:, 4:6], 0.40)
+        assert np.allclose(step_height_m(ledge)[:, :3], 0.0)
+
+
+def test_inflation_blocks_the_rover_half_width_and_fades_out_to_the_turning_radius() -> None:
+    hazard = np.zeros((9, 9), dtype=bool)
+    hazard[4, 4] = True
+    extra = inflation(hazard, 1.0, half_width_m=1.35, turning_radius_m=1.9, soft_cost=1.0)
+    assert np.isinf(extra[4, 4]) and np.isinf(extra[4, 5]) and np.isinf(extra[5, 5])  # 0, 0.5 and 0.91 m clear
+    assert np.isclose(extra[4, 6], (1.9 - 1.5) / (1.9 - 1.35))  # 1.5 m clear: in the soft zone
+    assert extra[4, 7] == 0.0  # 2.5 m clear
+    assert np.all(inflation(np.zeros((3, 3), dtype=bool), 1.0, 1.35, 1.9, 1.0) == 0.0)
+    # A tracking margin pushes both zones out by that much.
+    wider = inflation(hazard, 1.0, half_width_m=1.35, turning_radius_m=1.9, soft_cost=1.0, tracking_margin_m=0.4)
+    assert np.isinf(wider[4, 6]) and np.isinf(wider[5, 6]) and wider[4, 7] == 0.0  # 1.5 and 1.74 m clear: now no-go
 
 
 def test_hazard_limits_are_strict() -> None:

@@ -3,17 +3,19 @@
 Three terrain measurements per cell, each the same shape as the height map:
   - slope:     how tilted the ground is (degrees)
   - roughness: how bumpy the ground is after ignoring its overall tilt (metres)
-  - step:      the biggest height jump to a neighbour that the local tilt doesn't explain (metres)
+  - step:      the biggest height jump to a neighbour that the slope around it doesn't explain (metres)
 
-From them we build the two maps the planner uses:
-  - hazard: True where the rover must not drive (any measurement over its limit)
+From them we build:
+  - hazard: True where the ground itself is over a limit
   - cost:   driving cost per cell (1.0 = flat and smooth; inf = hazard)
+The planner drives a rover, not a point, so it uses the cost with the hazards inflated
+(`inflation`): no-go wherever a hazard would be under the rover, costlier close to that.
 """
 
 from __future__ import annotations
 
 import numpy as np
-from scipy.ndimage import uniform_filter
+from scipy.ndimage import distance_transform_edt, uniform_filter
 
 from marsscout.terrain import Terrain
 
@@ -34,44 +36,26 @@ def roughness_m(height: np.ndarray, window_cells: int = 3) -> np.ndarray:
     return np.sqrt(np.maximum(mean_square, 0.0))
 
 
-def neighbour_slices(d_row: int, d_col: int, shape: tuple[int, int]) -> tuple[tuple[slice, slice], tuple[slice, slice]]:
-    """Slices selecting every cell that has a neighbour at (d_row, d_col), and those neighbours."""
-    rows, cols = shape
-    cells = (slice(max(0, -d_row), rows - max(0, d_row)), slice(max(0, -d_col), cols - max(0, d_col)))
-    neighbours = (slice(max(0, d_row), rows - max(0, -d_row)), slice(max(0, d_col), cols - max(0, -d_col)))
-    return cells, neighbours
+def step_height_m(height: np.ndarray) -> np.ndarray:
+    """Biggest height jump to any of the 8 neighbours that the slope on either side does not explain.
 
-
-def local_tilt(height: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """Rise per row and per column of the least-squares plane over each cell's 3 x 3 window.
-
-    For offsets -1, 0, 1 the fit reduces to sum(offset * height) / 6.
+    NASA's 0.40 m step limit is a rock or ledge height. A raw 0.40 m difference between 1 m cells
+    also occurs on plain 16-22 degree slopes, so each jump is compared with the slope just before
+    it (from the cell behind) and just after it (beyond the neighbour), and the smaller mismatch
+    counts. An even slope then reads 0, a ledge or a lone rock its full height.
     """
     rows, cols = height.shape
-    padded = np.pad(height, 1, mode="edge")
-    rise_per_row = np.zeros_like(height)
-    rise_per_col = np.zeros_like(height)
-    for d_row in (-1, 0, 1):
-        for d_col in (-1, 0, 1):
-            shifted = padded[1 + d_row : 1 + d_row + rows, 1 + d_col : 1 + d_col + cols]
-            rise_per_row += d_row * shifted
-            rise_per_col += d_col * shifted
-    return rise_per_row / 6.0, rise_per_col / 6.0
+    padded = np.pad(height, 2, mode="reflect", reflect_type="odd")  # continues the slope past the border
 
+    def shifted(d_row: int, d_col: int) -> np.ndarray:
+        return padded[2 + d_row : 2 + d_row + rows, 2 + d_col : 2 + d_col + cols]
 
-def step_height_m(height: np.ndarray) -> np.ndarray:
-    """Biggest height jump to any of the 8 neighbours after removing the local tilt.
-
-    NASA's 0.40 m step limit is a rock height. A raw 0.40 m difference between 1 m cells
-    also occurs on plain 16-22 degree slopes, so we subtract what the local plane predicts.
-    """
-    rise_per_row, rise_per_col = local_tilt(height)
     step = np.zeros_like(height)
     for d_row, d_col in NEIGHBOUR_OFFSETS:
-        cells, neighbours = neighbour_slices(d_row, d_col, height.shape)
-        jump = height[neighbours] - height[cells]
-        predicted = d_row * rise_per_row[cells] + d_col * rise_per_col[cells]
-        step[cells] = np.maximum(step[cells], np.abs(jump - predicted))
+        jump = shifted(d_row, d_col) - height
+        before = height - shifted(-d_row, -d_col)
+        after = shifted(2 * d_row, 2 * d_col) - shifted(d_row, d_col)
+        step = np.maximum(step, np.minimum(np.abs(jump - before), np.abs(jump - after)))
     return step
 
 
@@ -120,3 +104,25 @@ def traversability_maps(
     step = step_height_m(terrain.height)
     hazard = hazard_mask(slope, roughness, step, max_slope_deg, max_roughness_m, max_step_m)
     return cost_map(slope, roughness, hazard, max_slope_deg, max_roughness_m), hazard
+
+
+def clearance_m(hazard: np.ndarray, cell_m: float) -> np.ndarray:
+    """Distance from each cell's centre to the edge of the nearest hazard cell (0 on hazards)."""
+    if not hazard.any():
+        return np.full(hazard.shape, np.inf)
+    return np.maximum(distance_transform_edt(~hazard) * cell_m - cell_m / 2, 0.0)
+
+
+def inflation(hazard: np.ndarray, cell_m: float, half_width_m: float, turning_radius_m: float, soft_cost: float,
+              tracking_margin_m: float = 0.0) -> np.ndarray:  # fmt: skip
+    """Extra cost that keeps the rover's body off hazards, in the two zones usual for robot cost maps.
+
+    No-go (inf): a hazard closer than the rover's half-width would be under its wheels.
+    Soft: from there out to the turning radius (the reach of its corners when it turns) the
+    extra cost falls evenly from `soft_cost` to 0, so routes keep their distance when it is cheap to.
+    Both zones are pushed out by the tracking margin: a rover does not hold its line exactly.
+    """
+    clear = clearance_m(hazard, cell_m) - tracking_margin_m
+    extra = soft_cost * np.clip((turning_radius_m - clear) / (turning_radius_m - half_width_m), 0.0, 1.0)
+    extra[clear < half_width_m] = np.inf
+    return extra

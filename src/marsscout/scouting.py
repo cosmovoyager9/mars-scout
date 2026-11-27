@@ -99,8 +99,8 @@ class Scout:
         self.heli = Helicopter(cell=start, battery_s=self.heli_cfg["max_flight_s"])
         self.flights: list[list[Cell]] = []  # take-off, target, landing
 
-    def step(self, belief: Belief, plan: list[Cell]) -> np.ndarray | None:
-        """Recharge; with a full battery, fly if a target is in reach. Returns the cells whose cost a flight changed."""
+    def step(self, belief: Belief, plan: list[Cell]) -> tuple[np.ndarray, np.ndarray] | None:
+        """Recharge; with a full battery, fly if a target is in reach. Returns what a flight's scan revealed (belief.reveal_along)."""
         heli, cell_m = self.heli, self.truth.terrain.cell_m
         recharge(heli, self.heli_cfg)
         if heli.battery_s < self.heli_cfg["max_flight_s"]:
@@ -116,14 +116,15 @@ class Scout:
             target = landing = self.catch_up_pad(belief, plan, pads)
             if landing is None:
                 return None
-            changed = reveal_along(belief, self.truth, [heli.cell, landing], radius)
+            revealed = [reveal_along(belief, self.truth, [heli.cell, landing], radius)]
         else:
-            changed = reveal_along(belief, self.truth, [heli.cell, target], radius)
+            revealed = [reveal_along(belief, self.truth, [heli.cell, target], radius)]
             landing = pad_map(self.pads, belief, heli.cell, self.heli_cfg).pad_near(target)  # the scan may have found a nearer pad
-            changed = np.concatenate([changed, reveal_along(belief, self.truth, [target, landing], radius)])
+            revealed.append(reveal_along(belief, self.truth, [target, landing], radius))
         self.flights.append([heli.cell, target, landing])
         fly(heli, [target, landing], cell_m, self.heli_cfg)
-        return changed
+        known, changed = zip(*revealed)
+        return np.concatenate(known), np.unique(np.concatenate(changed))
 
     def catch_up_pad(self, belief: Belief, plan: list[Cell], pads: PadMap) -> Cell | None:
         """A known pad in reach that is clearly closer to the first unseen cell of the rover's plan; None if there is none."""

@@ -3,7 +3,7 @@ import math
 import numpy as np
 
 from marsscout.belief import Belief, Truth
-from marsscout.benchmark import fresh_copy, sample_pairs
+from marsscout.benchmark import fresh_copy, load_pairs, sample_pairs
 from marsscout.planners import astar
 from marsscout.terrain import Terrain
 
@@ -43,4 +43,13 @@ def test_fresh_copy_shares_nothing_with_the_prior() -> None:
     copy.uncertainty[:] = 0.0
     copy.terrain.height[:] = 3.0
     copy.hazard[:] = True
+    copy.ground[:] = 9.0
+    copy.seen[:] = True
     assert (prior.cost == 1.0).all() and (prior.uncertainty == 1.0).all() and not prior.terrain.height.any() and not prior.hazard.any()
+    assert (prior.ground == 1.0).all() and not prior.seen.any()
+
+
+def test_the_kept_pairs_are_the_fifty_first_drawn() -> None:
+    for patch in ("landing", "rough"):
+        pairs = load_pairs(f"configs/pairs/{patch}.csv")
+        assert len(pairs) == 50 and all(1000.0 <= math.dist(start, goal) <= 1500.0 for start, goal in pairs)

@@ -9,12 +9,13 @@ from __future__ import annotations
 import argparse
 
 import matplotlib
+import numpy as np
 
 matplotlib.use("Agg")
 
 from marsscout.belief import Truth, prior_from_config
 from marsscout.config import load_config
-from marsscout.planners import path_cost
+from marsscout.planners import track_cost
 from marsscout.plotting import plot_mission
 from marsscout.sim import run_mission
 from marsscout.terrain import from_config
@@ -41,12 +42,12 @@ def main() -> None:
     name = cfg["patch"]
 
     terrain = from_config(cfg["terrain"], cfg["seed"])
-    truth = Truth.from_terrain(terrain, cfg["traversability"])
-    belief = prior_from_config(terrain, cfg["prior"], cfg["traversability"], cfg["seed"])
+    truth = Truth.from_terrain(terrain, cfg["traversability"], cfg["footprint"])
+    belief = prior_from_config(terrain, cfg["prior"], cfg["traversability"], cfg["seed"], cfg["footprint"])
     result = run_mission(truth, belief, cfg)
 
     print(f"reached goal: {result.reached_goal}, steps: {result.steps}, risk events: {result.risk_events}, "
-          f"true path cost: {path_cost(truth.cost, result.path):.1f}, "
+          f"true path cost: {track_cost(truth.cost, np.array(result.track)):.1f}, "
           f"replans: {result.replans}, planning time: {result.planning_s:.1f} s, "
           f"flights: {len(result.flights)}, flown: {result.flown_m:.0f} m, bias updates: {result.bias_updates}")
     out = args.out or f"results/mission_{name}.png"
