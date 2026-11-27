@@ -17,6 +17,10 @@ Benchmark: 50 start/goal pairs on each of two 2 km patches (the gentle landing s
 - **Nothing can be said about safety.** No mission failed or entered a hazard, with or without the helicopter, because the rover's own cameras always saw hazards in time.
 - Twelve sensitivity runs (15 pairs each) mostly point the same way, with wide intervals.
 
+**Experiment 2 (designed after seeing the results above): when does scouting pay off?** I shortened the rover's own sensing radius from 15 m to 10 m and 5 m, with everything else unchanged (1,200 more missions). With the corrected planner the benefit of scouting about doubles, from 0.6–0.7 % at 15 m to 1.4–1.5 % at 5 m on the rough patch. The test fixed in advance (5 m against 15 m, pair by pair) supports "more benefit with shorter sight" for the uncertainty-driven strategy; for the fixed look-ahead the estimate is the same size but its interval just includes zero. Still no mission failed or entered a hazard.
+
+![Benefit of scouting against the rover's sensing radius](docs/figures/experiment2_radius.png)
+
 The check made after the results: the simulated rover moves between neighbouring grid cells, so its routes are staircases, a few percent longer than smooth routes. I re-scored every route with the staircase straightened out. The small benefit with the corrected planner stays the same (−0.5 to −0.7 %), and the two strategies still cannot be told apart. This check was not part of the plan written before the benchmark.
 
 Sensors are perfect in this simulation, and the rover was never blocked on these routes; both limit what scouting can show. Details and all tables are in `docs/RESULTS.md`.

@@ -1,6 +1,6 @@
 # Results
 
-All numbers come from `scripts/summarize_benchmark.py` on runs made on 2026-11-24. The run folders (`results/`) are not in the repository; the commands at the end reproduce them. The runs are deterministic, so a rerun gives the same rows.
+All numbers of the main benchmark and the sensitivity runs come from `scripts/summarize_benchmark.py` on runs made on 2026-11-24; later additions (Experiment 2, a check of the grid routes) are dated and name their own scripts. The run folders (`results/`) are not in the repository; the commands at the end reproduce them. The runs are deterministic, so a rerun gives the same rows.
 
 The questions, metrics, start/goal pair rules, strategies and both planners were fixed in writing before the benchmark was run. Two things happened in between and should be known:
 
@@ -101,6 +101,52 @@ What I read from this:
 
 Choices made after the main result was seen but before any sensitivity run: block noise 0.5 m, three seeds for the simulated prior, both planners on every variant.
 
+## Experiment 2: when does scouting pay off? (run 2026-11-27)
+
+**This experiment was designed after seeing the main benchmark above**, because of its result: a small benefit, and a rover that always saw trouble in time with its own cameras. The plan (hypothesis, measure, test, reporting) was written into the project notes before any of its missions was run. It is reported separately and is not pooled with the main benchmark.
+
+**Hypothesis:** the benefit of scouting grows as the rover's own sensing radius shrinks.
+
+**Design:** the rover's sensing radius is 15 m (the main benchmark itself, reused, not rerun), 10 m or 5 m. Everything else is as in the main benchmark: both patches, the same 50 start/goal pairs, three strategies, both planners, the same measure. 1,200 new missions; all reached the goal and none entered a hazard, so no pair was left out.
+
+![Experiment 2](figures/experiment2_radius.png)
+
+Route cost against no helicopter (negative = scouting made the route cheaper):
+
+| Patch | Planner | Strategy | 15 m | 10 m | 5 m |
+|---|---|---|---|---|---|
+| rough | bias-corrected (primary) | fixed look-ahead | −0.71 % [−1.23, −0.14] | −0.92 % [−1.72, −0.03] | −1.52 % [−2.56, −0.50] |
+| rough | bias-corrected (primary) | uncertainty-driven | −0.60 % [−1.19, +0.02] | −0.99 % [−1.65, −0.35] | −1.35 % [−2.20, −0.52] |
+| landing | bias-corrected | fixed look-ahead | −0.41 % [−0.65, −0.16] | −0.69 % [−0.97, −0.39] | −1.11 % [−1.38, −0.82] |
+| landing | bias-corrected | uncertainty-driven | −0.54 % [−0.84, −0.23] | −0.73 % [−1.09, −0.37] | −1.28 % [−1.61, −0.95] |
+| rough | uncorrected | fixed look-ahead | +0.67 % [+0.05, +1.35] | +0.54 % [+0.03, +1.08] | +0.21 % [−0.66, +1.07] |
+| rough | uncorrected | uncertainty-driven | +0.70 % [+0.18, +1.30] | +0.62 % [+0.06, +1.22] | +0.57 % [−0.48, +1.59] |
+| landing | uncorrected | fixed look-ahead | +0.61 % [+0.28, +0.96] | +0.60 % [+0.20, +1.00] | +0.41 % [−0.01, +0.86] |
+| landing | uncorrected | uncertainty-driven | +0.71 % [+0.37, +1.05] | +0.57 % [+0.20, +0.95] | +0.54 % [+0.14, +0.95] |
+
+**The planned test:** for each pair, the benefit at 5 m minus the benefit at 15 m (below 0 = more benefit at 5 m). The hypothesis counts as supported for a strategy if the interval lies below 0. The test is the rough patch with the bias-corrected planner; two strategies are two tests, with no correction for that.
+
+| Patch | Planner | Fixed look-ahead | Uncertainty-driven |
+|---|---|---|---|
+| rough | bias-corrected (**the test**) | −0.81 % [−1.73, +0.10] | −0.75 % [−1.35, −0.24] |
+| landing | bias-corrected | −0.70 % [−1.02, −0.40] | −0.75 % [−1.12, −0.36] |
+| rough | uncorrected | −0.46 % [−1.16, +0.16] | −0.13 % [−0.96, +0.60] |
+| landing | uncorrected | −0.20 % [−0.53, +0.13] | −0.17 % [−0.52, +0.19] |
+
+What this shows:
+
+- **With the bias-corrected planner the benefit about doubles from 15 m to 5 m**, step by step, on both patches: from 0.6–0.7 % to 1.4–1.5 % on the rough patch and from 0.4–0.5 % to 1.1–1.3 % on the landing patch.
+- **The planned test supports the hypothesis for one of the two strategies.** Uncertainty-driven: supported. Fixed look-ahead: the estimate is the same size, but its interval just includes 0, so by the rule fixed in advance it is not supported. On the landing patch (secondary) both intervals lie below 0.
+- **It is still a small effect:** 1.5 % of route cost at most, at a sensing radius of two rover lengths.
+- **With the uncorrected planner scouting shows no benefit at any radius**, and no clear change with radius.
+- **The two strategies still cannot be told apart** at any radius.
+- **Still nothing on safety:** no failure and no hazard entry at any radius. A rover that replans at every step stops in front of any hazard it sees, even 5 m away.
+- A shorter-sighted rover wastes more on its own: without a helicopter, cost above the best route rises from 4.3 % (15 m) to 5.0 % (10 m) and 6.4 % (5 m) on the rough patch with the bias-corrected planner (means, no intervals).
+
+**Check with straightened routes** (20 moves; see the next section for what that means and its cautions), bias-corrected planner: rough fixed −0.68 / −1.00 / −1.86 %, rough uncertainty −0.53 / −1.05 / −1.84 %, landing fixed −0.47 / −0.74 / −1.46 %, landing uncertainty −0.49 / −0.69 / −1.43 % at 15 / 10 / 5 m. Same picture, slightly larger at 5 m. Uncorrected planner, straightened: between −0.60 and +0.04 %; 10 of 12 intervals include 0.
+
+`scripts/run_experiment2.sh`, then `python scripts/analyze_experiment2.py` → `results/benchmark/experiment2.txt`; per-radius summaries and checks in `results/benchmark/exp2_sensor_*/summary.txt` and `staircase.txt`.
+
 ## Check made after the results: grid routes (2026-11-27)
 
 **This check was not in the analysis plan. It was made after all results above were known**, when a display fault in the Gazebo demo raised the question. The tables above are the benchmark as planned and run; nothing in them was changed.
@@ -161,4 +207,6 @@ python scripts/summarize_benchmark.py --name main --patches rough --pairs 15    
 python scripts/summarize_benchmark.py --name sens_scan_20                       # one variant
 python scripts/plot_benchmark.py
 python scripts/check_staircase.py --name main          # check made after the results, a few minutes
+scripts/run_experiment2.sh                             # Experiment 2: 1,200 missions, about 1.5 hours
+python scripts/analyze_experiment2.py
 ```

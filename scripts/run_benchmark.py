@@ -6,7 +6,7 @@ missions already done. Summarise with scripts/summarize_benchmark.py.
     python scripts/run_benchmark.py --name smoke --patches rough --pairs 2    # quick check
     python scripts/run_benchmark.py --name sens_scan_20 --variant scan_20 --patches rough --pairs 15
 
-A variant (configs/sensitivity.yaml) changes one setting. The pairs are always drawn with the
+A variant (configs/sensitivity.yaml, or another file given with --variants) changes one setting. The pairs are always drawn with the
 baseline settings, so every variant runs on the same ones; a pair with no route on the variant's
 true map gets no missions.
 
@@ -97,11 +97,12 @@ def main() -> None:
     parser.add_argument("--name", required=True, help="output folder under results/benchmark/")
     parser.add_argument("--patches", nargs="+", default=["landing", "rough"])
     parser.add_argument("--pairs", type=int, help="use only the first N pairs")
-    parser.add_argument("--variant", help="a sensitivity variant from configs/sensitivity.yaml")
+    parser.add_argument("--variant", help="a variant from the variants file")
+    parser.add_argument("--variants", default="configs/sensitivity.yaml", help="file of variants (configs/experiment2.yaml for Experiment 2)")
     args = parser.parse_args()
     variant = {}
     if args.variant:
-        with open("configs/sensitivity.yaml", encoding="utf-8") as f:
+        with open(args.variants, encoding="utf-8") as f:
             variant = yaml.safe_load(f)[args.variant]
 
     out = Path("results/benchmark") / args.name
