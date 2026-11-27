@@ -8,7 +8,9 @@ terrain:
 traversability:
   max_slope_deg: 30.0    # NASA Perseverance components page: drivers avoid > 30 deg tilt
   max_step_m: 0.40       # same page: rocks up to 40 cm can be driven over
-  max_roughness_m: 0.10  # our assumption; sensitivity runs use 0.05 and 0.20
+  max_roughness_m: 0.20  # our choice, set by what the height map can resolve: the HiRISE team gives its DTMs a
+                         # "vertical precision in the tens of centimeters" (uahirise.org/dtm/about.php), so bumps
+                         # smaller than this may be map noise. Sensitivity runs use 0.10 and 0.05
   window_cells: 3
 
 footprint:               # the rover's size, for keeping its body off hazards (traversability.inflation)
@@ -83,3 +85,6 @@ patches:
     terrain: {dem_file: data/processed/jezero_rough.npz}
     prior: {ctx_file: data/processed/jezero_rough_ctx.npz, correlated_sigma_m: 2.64, correlation_m: 74.0}
     benchmark: {exclude_boxes: [[700, 1100, 0, 250]]}   # possible DTM artefact strip
+  rugged:   # third, harder patch (docs/DATA.md)
+    terrain: {dem_file: data/processed/jezero_rugged.npz}
+    prior: {ctx_file: data/processed/jezero_rugged_ctx.npz, correlated_sigma_m: 4.32, correlation_m: 75.0}

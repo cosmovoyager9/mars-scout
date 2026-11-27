@@ -1,4 +1,4 @@
-"""How wrong is the prior? For both DEM patches: slope, driving cost and hazard error rates of
+"""How wrong is the prior? For each DEM patch: slope, driving cost and hazard error rates of
 the real CTX prior and of the simulated prior over several seeds, next to the truth, plus a
 side-by-side figure (truth vs. CTX prior).
 
@@ -18,7 +18,7 @@ from marsscout.config import load_config
 from marsscout.terrain import load_dem
 from marsscout.traversability import slope_deg
 
-PATCHES = ("landing", "rough")
+PATCHES = ("landing", "rough", "rugged")
 SEEDS = range(5)
 
 

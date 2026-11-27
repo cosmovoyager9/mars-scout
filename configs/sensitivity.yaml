@@ -1,7 +1,7 @@
 # Sensitivity variants (plan in docs/ANALYSIS_PLAN.md): each changes one factor of configs/default.yaml.
 # Run on the rough patch with the first 15 benchmark pairs: scripts/run_sensitivity.sh
-roughness_0.05: {traversability: {max_roughness_m: 0.05}}
-roughness_0.20: {traversability: {max_roughness_m: 0.20}}
+roughness_0.10: {traversability: {max_roughness_m: 0.10}}   # the first run's limit
+roughness_0.05: {traversability: {max_roughness_m: 0.05}}   # below the map's stated precision
 landing_slope_5: {helicopter: {max_landing_slope_deg: 5.0}}
 landing_slope_15: {helicopter: {max_landing_slope_deg: 15.0}}
 pad_radius_1: {helicopter: {pad_radius_m: 1.0}}

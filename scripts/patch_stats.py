@@ -1,4 +1,4 @@
-"""Slope and hazard statistics for both DEM patches, plus a hazard map figure for each.
+"""Slope and hazard statistics for the DEM patches, plus a hazard map figure for each.
 
 Prints slope percentiles, then how much of each patch each limit flags, for both step
 definitions (raw neighbour difference vs. the detrended step we use) and three roughness limits,
@@ -26,7 +26,7 @@ from marsscout.traversability import (
     step_height_m,
 )
 
-PATCHES = ("landing", "rough")
+PATCHES = ("landing", "rough", "rugged")
 ROUGHNESS_LIMITS = (0.05, 0.10, 0.20)
 
 

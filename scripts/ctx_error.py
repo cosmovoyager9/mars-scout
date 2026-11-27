@@ -1,4 +1,4 @@
-"""How wrong is the real orbital DEM? CTX DEM minus HiRISE on both patches: size of the height
+"""How wrong is the real orbital DEM? CTX DEM minus HiRISE on each patch: size of the height
 error and how fast it changes with distance. HiRISE is averaged to CTX's 20 m cells, once as
 is and once smoothed to CTX's real resolution (about 105 m, Kirk et al. 2020). The second set
 of numbers is the basis for the simulated prior's noise settings.
@@ -18,7 +18,11 @@ from dem_io import read_dem, slope_deg
 from scipy.ndimage import uniform_filter
 
 CTX = "data/raw/ctx/ctx_on_hirise_grid_20m.tif"
-WINDOWS = {"landing": (4589825, 1094025, 4591825, 1092025), "rough": (4581325, 1096525, 4583325, 1094525)}
+WINDOWS = {
+    "landing": (4589825, 1094025, 4591825, 1092025),
+    "rough": (4581325, 1096525, 4583325, 1094525),
+    "rugged": (4579325, 1097525, 4581325, 1095525),
+}
 BLOCK = 20  # HiRISE pixels per CTX cell
 SMOOTH_CELLS = 5  # 100 m boxcar, the odd width closest to CTX's 105 m resolution
 CELL_X_M = 20 * np.cos(np.radians(18.46))  # ground width of a 20 m map cell at Jezero

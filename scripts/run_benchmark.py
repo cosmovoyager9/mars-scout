@@ -149,7 +149,7 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--config", default="configs/default.yaml")
     parser.add_argument("--name", required=True, help="output folder under results/benchmark/")
-    parser.add_argument("--patches", nargs="+", default=["landing", "rough"])
+    parser.add_argument("--patches", nargs="+", default=["landing", "rough", "rugged"])
     parser.add_argument("--pairs", type=int, help="use only the first N pairs")
     parser.add_argument("--variant", help="a variant from the variants file")
     parser.add_argument("--variants", default="configs/sensitivity.yaml", help="file of variants")

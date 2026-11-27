@@ -1,4 +1,4 @@
 # Experiment 2 (plan in docs/ANALYSIS_PLAN.md): the rover's own sensing radius. 15 m is the baseline (the main run).
-# Run on both patches with all 50 pairs: scripts/run_experiment2.sh
+# Run on all three patches with all 50 pairs: scripts/run_experiment2.sh
 sensor_10: {mission: {sensor_radius_m: 10.0}}
 sensor_5: {mission: {sensor_radius_m: 5.0}}

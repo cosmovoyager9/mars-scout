@@ -3,7 +3,7 @@
 Active aerial scouting for a Mars helicopter + rover team, simulated on real Jezero crater terrain.
 The question: if a helicopter scouts ahead of the rover, does the rover get to its goal by a cheaper route, and where should the helicopter look?
 
-The terrain used is mostly benign for a rover: hazards cover 0.02 % of the landing-site patch and 0.9 % of the rough patch (1 m cells). So the experiments measure how much scouting shortens and cheapens routes on drivable ground, not whether it rescues a rover from dead ends. A harder third patch is planned for the re-run (`docs/ANALYSIS_PLAN.md`, section 7); it has not been run yet.
+The terrain used is mostly benign for a rover: hazards cover 0.02 % of the landing-site patch and 0.9 % of the rough patch (1 m cells). So the experiments measure how much scouting shortens and cheapens routes on drivable ground, not whether it rescues a rover from dead ends. A harder third patch is planned for the re-run (`docs/ANALYSIS_PLAN.md`, section 7); it is prepared (`docs/DATA.md`) but has not been run yet.
 
 Design: [`docs/DESIGN.md`](docs/DESIGN.md). Analysis plans, with their dates: [`docs/ANALYSIS_PLAN.md`](docs/ANALYSIS_PLAN.md). Results: [`docs/RESULTS.md`](docs/RESULTS.md). Data sources and licenses: [`docs/DATA.md`](docs/DATA.md). Gazebo world and robots: [`docs/GAZEBO.md`](docs/GAZEBO.md). ROS 2 nodes: [`docs/ROS.md`](docs/ROS.md).
 
@@ -47,6 +47,8 @@ bash scripts/fetch_dem.sh                                                       
 python scripts/prepare_dem.py data/raw/jezero_landing_2km.tif data/processed/jezero_landing.npz
 bash scripts/fetch_dem.sh data/raw/jezero_rough_2km.tif 4581325 1096525 4583325 1094525    # rough patch
 python scripts/prepare_dem.py data/raw/jezero_rough_2km.tif data/processed/jezero_rough.npz
+bash scripts/fetch_dem.sh data/raw/jezero_rugged_2km.tif 4579325 1097525 4581325 1095525   # rugged patch
+python scripts/prepare_dem.py data/raw/jezero_rugged_2km.tif data/processed/jezero_rugged.npz
 bash scripts/fetch_ctx.sh              # CTX DEM, 90 MB
 python scripts/prepare_ctx_prior.py    # the orbital map of both patches, as the rover's prior
 ```

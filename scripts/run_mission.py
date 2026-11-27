@@ -24,7 +24,7 @@ from marsscout.terrain import from_config
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--config", default="configs/default.yaml")
-    parser.add_argument("--patch", choices=["landing", "rough"], help="override the config's patch")
+    parser.add_argument("--patch", choices=["landing", "rough", "rugged"], help="override the config's patch")
     parser.add_argument("--prior", choices=["ctx", "simulated"], help="override prior.source")
     parser.add_argument(
         "--strategy", choices=["none", "fixed_lookahead", "most_unseen"], help="override scouting.strategy"

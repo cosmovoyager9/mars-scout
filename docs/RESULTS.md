@@ -214,7 +214,7 @@ Made with `scripts/check_staircase.py`, a script of that time; the revised model
 
 ## Planned next
 
-- **A third, harder terrain patch, run together with the re-run** (`ANALYSIS_PLAN.md`, section 7). Both experiments used two patches, and on neither was the rover ever blocked or endangered. The rule that picked the rough patch (see `DATA.md`) also names a harder candidate: the 2 km window closest to the 97.5th percentile of its roughness score, centred at 18.499° N, 77.273° E. On the 20 m orbital map its slopes are: median 14.2°, 95th percentile 23.8°, relief 295 m (rough patch: 9.1°, 22.2°, 397 m; landing patch: 2.0°, 4.8°, 53 m). It has not been downloaded or run yet: its 1 m statistics, its share of hazards and landing pads, and whether enough start/goal pairs have a route at all are unknown.
+- **A third, harder terrain patch, run together with the re-run** (`ANALYSIS_PLAN.md`, section 7). Both experiments used two patches, and on neither was the rover ever blocked or endangered. The rule that picked the rough patch (see `DATA.md`) also names a harder candidate: the 2 km window closest to the 97.5th percentile of its roughness score, centred at 18.499° N, 77.273° E. On the 20 m orbital map its slopes are: median 14.2°, 95th percentile 23.8°, relief 295 m (rough patch: 9.1°, 22.2°, 397 m; landing patch: 2.0°, 4.8°, 53 m). At 1 m it has 1.3 % hazard cells and 14 % safe landing pads, and all 50 of its start/goal pairs have a route (`DATA.md`). It has not been run yet.
 
 ## Reproduce
 

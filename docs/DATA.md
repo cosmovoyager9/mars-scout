@@ -10,12 +10,13 @@ Nothing under `data/` is committed. Every file can be rebuilt with the scripts b
 - **Cite:** Fergason, R. L., et al. (2020), Mars 2020 Terrain Relative Navigation Flight Product Generation, 51st LPSC. McEwen, A. S., et al. (2007), JGR 112, E05S04, doi:10.1029/2005JE002605. Dataset doi:10.5066/P9REJ9JN.
 - **Projection:** equirectangular, true scale at the equator (`lat_ts=0`), Mars sphere 3,396,190 m. At Jezero a 1 m map pixel is cos(18.4°) ≈ 0.949 m wide on the ground, so a 2000 × 2000 pixel crop covers 1.90 km × 2.00 km.
 
-We use two 2000 × 2000 pixel crops, cut straight from the online file with GDAL:
+We use three 2000 × 2000 pixel crops, cut straight from the online file with GDAL:
 
 | Patch | Window (`-projwin ulx uly lrx lry`, map m) | Centre | Command |
 |---|---|---|---|
 | landing | `4589825 1094025 4591825 1092025` | 18.4400° N, 77.4500° E | `bash scripts/fetch_dem.sh` |
 | rough | `4581325 1096525 4583325 1094525` | 18.4822° N, 77.3066° E | `bash scripts/fetch_dem.sh data/raw/jezero_rough_2km.tif 4581325 1096525 4583325 1094525` |
+| rugged | `4579325 1097525 4581325 1095525` | 18.4990° N, 77.2729° E | `bash scripts/fetch_dem.sh data/raw/jezero_rugged_2km.tif 4579325 1097525 4581325 1095525` |
 
 The online file stores whole 21400-pixel rows without overviews, so each 2 km crop transfers ~170 MB.
 
@@ -23,6 +24,7 @@ Then convert each crop for the core library (heights + true pixel size; `marssco
 
     python scripts/prepare_dem.py data/raw/jezero_landing_2km.tif data/processed/jezero_landing.npz
     python scripts/prepare_dem.py data/raw/jezero_rough_2km.tif data/processed/jezero_rough.npz
+    python scripts/prepare_dem.py data/raw/jezero_rugged_2km.tif data/processed/jezero_rugged.npz
 
 ## How the patches were chosen
 
@@ -33,11 +35,23 @@ Then convert each crop for the core library (heights + true pixel size; `marssco
 
 The grey box is the first rule's pick, which was rejected.
 
-The two patches as shaded relief (HiRISE, 1 m; `bash scripts/make_hillshades.sh`). Landing patch first, then the rough patch:
+- **Rugged (third patch, added 2026-11-27 before the re-run):** the same rule and the same scores, but the window closest to the 97.5th percentile. It was picked from the score table alone and run whatever it looked like. Its 50 start/goal pairs are in `configs/pairs/rugged.csv` (same rules and seed as the other two patches; all 50 have a route).
+
+At 1 m, with the hazard limits of `configs/default.yaml` (`python scripts/patch_stats.py`):
+
+| Patch | Median slope | Relief | Hazard cells | No-go for the planner (hazard within 1.75 m) | Safe helicopter landing pads |
+|---|---|---|---|---|---|
+| landing | 3.2° | 60 m | 0.008 % | 0.056 % | 90.2 % |
+| rough | 10.9° | 410 m | 0.798 % | 2.495 % | 27.8 % |
+| rugged | 15.0° | 299 m | 1.337 % | 4.612 % | 14.0 % |
+
+The patches as shaded relief (HiRISE, 1 m; `bash scripts/make_hillshades.sh`): landing, rough, rugged.
 
 ![Landing patch, shaded relief](figures/landing_hillshade.png)
 
 ![Rough patch, shaded relief](figures/rough_hillshade.png)
+
+![Rugged patch, shaded relief](figures/rugged_hillshade.png)
 
 ## Overview data for the rule and the prior: CTX DEM mosaic
 

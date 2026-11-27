@@ -21,6 +21,7 @@ from marsscout.metrics import paired_bootstrap
 
 STRATEGIES = ("none", "fixed_lookahead", "most_unseen")
 CORRECTIONS = ("corrected", "uncorrected")
+PATCHES = ("rough", "rugged", "landing")  # rough first: it carries the primary question
 MEANS = ("wasted_cost", "wasted_length", "exposure_m", "flights", "flown_m", "steps", "replans")
 COUNTS = ("failed", "hazard_entries", "blocked_cells", "back_out_steps", "in_excluded_box")
 
@@ -91,7 +92,7 @@ def main() -> None:
     args = parser.parse_args()
     missions, reference = load_run(Path("results/benchmark") / args.name, args.patches, args.pairs)
 
-    for patch in sorted(reference, reverse=True):  # rough first: it carries the primary question
+    for patch in (p for p in PATCHES if p in reference):
         print(f"\n{patch} patch: {len(reference[patch])} pairs have a route on the true map")
         for correction in CORRECTIONS:
             role = "PRIMARY" if (patch, correction) == ("rough", "corrected") else "secondary"

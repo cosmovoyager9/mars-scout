@@ -49,6 +49,6 @@ def test_fresh_copy_shares_no_map_with_the_prior() -> None:
 
 
 def test_the_kept_pairs_are_the_fifty_first_drawn() -> None:
-    for patch in ("landing", "rough"):
+    for patch in ("landing", "rough", "rugged"):
         pairs = load_pairs(f"configs/pairs/{patch}.csv")
         assert len(pairs) == 50 and all(1000.0 <= math.dist(start, goal) <= 1500.0 for start, goal in pairs)
