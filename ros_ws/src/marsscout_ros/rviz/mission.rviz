@@ -1,0 +1,113 @@
+# Top-down map view of a mission. Layers, bottom to top: the belief map's driving cost (white = easy,
+# black = costly, red = hazard), a blue tint on ground not yet seen up close (orbital map only), the
+# strip being scanned in a flight, planned route (green) and driven track (magenta), robots.
+Panels:
+  - Class: rviz_common/Displays
+    Name: Displays
+Visualization Manager:
+  Class: ""
+  Global Options:
+    Fixed Frame: map
+    Background Color: 40; 40; 40
+    Frame Rate: 15
+  Displays:
+    - Class: rviz_default_plugins/Map
+      Name: Belief - driving cost (dark = costly, red = hazard)
+      Enabled: true
+      Color Scheme: map
+      Alpha: 1
+      Topic:
+        Value: /belief/cost
+        Depth: 1
+        Durability Policy: Transient Local
+        Reliability Policy: Reliable
+        History Policy: Keep Last
+    - Class: rviz_default_plugins/Map
+      Name: Not yet seen up close - orbital map only (blue tint)
+      Enabled: true
+      Color Scheme: costmap
+      Alpha: 0.12
+      Topic:
+        Value: /belief/unseen
+        Depth: 1
+        Durability Policy: Transient Local
+        Reliability Policy: Reliable
+        History Policy: Keep Last
+    - Class: rviz_default_plugins/MarkerArray
+      Name: Strip being scanned (helicopter in flight)
+      Enabled: true
+      Topic:
+        Value: /scan_strips
+        Depth: 1
+        Durability Policy: Transient Local
+        Reliability Policy: Reliable
+        History Policy: Keep Last
+    - Class: rviz_default_plugins/Path
+      Name: Planned route
+      Enabled: true
+      Color: 0; 190; 0
+      Line Style: Billboards
+      Line Width: 0.5
+      Topic:
+        Value: /plan
+        Depth: 1
+        Durability Policy: Transient Local
+        Reliability Policy: Reliable
+        History Policy: Keep Last
+    - Class: rviz_default_plugins/Path
+      Name: Driven so far (rover's true track)
+      Enabled: true
+      Color: 230; 0; 230
+      Line Style: Billboards
+      Line Width: 0.5
+      Topic:
+        Value: /driven
+        Depth: 1
+        Durability Policy: Transient Local
+        Reliability Policy: Reliable
+        History Policy: Keep Last
+    - Class: rviz_default_plugins/MarkerArray
+      Name: Start (blue) and goal (green)
+      Enabled: true
+      Topic:
+        Value: /ends
+        Depth: 1
+        Durability Policy: Transient Local
+        Reliability Policy: Reliable
+        History Policy: Keep Last
+    - Class: rviz_default_plugins/Pose
+      Name: Rover
+      Enabled: true
+      Shape: Arrow
+      Color: 255; 140; 0
+      Shaft Length: 3
+      Shaft Radius: 0.8
+      Head Length: 2
+      Head Radius: 1.6
+      Topic:
+        Value: /rover/pose2d
+    - Class: rviz_default_plugins/Pose
+      Name: Helicopter
+      Enabled: true
+      Shape: Arrow
+      Color: 0; 220; 255
+      Shaft Length: 2
+      Shaft Radius: 0.6
+      Head Length: 1.5
+      Head Radius: 1.2
+      Topic:
+        Value: /helicopter/pose2d
+  Tools:
+    - Class: rviz_default_plugins/MoveCamera
+  Views:
+    Current:
+      Class: rviz_default_plugins/TopDownOrtho
+      Name: Current View
+      Target Frame: <Fixed Frame>
+      Scale: 6
+      X: -700
+      Y: -655
+      Angle: 0
+Window Geometry:
+  Width: 1100
+  Height: 800

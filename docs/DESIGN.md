@@ -67,17 +67,17 @@ One simulation step = one cell move.
 | `traversability` | Slope, roughness, step → cost and hazard maps |
 | `belief` | Priors (real CTX, simulated), uncertainty, revealing true terrain, prior error rates |
 | `planners` | A* and D* Lite on the cost map (compiled with numba); cost of a path |
-| `sim` | Mission loop with replanning; results |
+| `sim` | `Mission` (sense, replan, scout: one step at a time) and the grid mission loop built on it; results |
 | `plotting` | Top-down mission picture |
 | `helicopter` | Battery, flight range and time, safe landing pads, scans along a flight |
 | `scouting` | Flight targets for each strategy, landing choice, catch-up flights |
 | `benchmark` | Start/goal pairs drawn by fixed rules; a fresh belief per mission |
 | `metrics` | Per-mission metrics; paired bootstrap interval |
-| `drive` | Wheel steering angles and speeds for a commanded forward speed and turn rate |
+| `drive` | Wheel steering angles and speeds for a commanded forward speed and turn rate; pure-pursuit route follower |
 | `heightmap` | Terrain as a 16-bit heightmap image and the east-north-up world frame of the Gazebo world (`GAZEBO.md`) |
 | *planned:* `estimation`, `control` | EKF with wheel slip; pure pursuit vs. MPC |
 
-The ROS2 + Gazebo layer will import this library, never re-implement it.
+The ROS 2 + Gazebo layer (`ROS.md`) imports this library and never re-implements it: its mission node calls the same `Mission` as the benchmark.
 
 ## Scouting strategies
 - **none:** the rover relies on its own cameras.

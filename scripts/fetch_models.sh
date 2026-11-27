@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Download NASA/JPL's Perseverance and Ingenuity 3D models (URDF + meshes, 67 MB unpacked)
-# into data/models/m2020-urdf-models. They are not committed: the repository has no license
-# file. Credit and terms: docs/GAZEBO.md.
+# into data/models/m2020-urdf-models. They are not committed: NASA/JPL's repository has no
+# license file. Credit and terms: docs/DATA.md.
 set -euo pipefail
 
 COMMIT="c422fc6d96f2684521fb64049448d611e670f140"  # github.com/nasa-jpl/m2020-urdf-models, main on 2022-09-20

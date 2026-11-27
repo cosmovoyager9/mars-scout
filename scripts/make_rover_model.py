@@ -28,6 +28,7 @@ MOVING = {
     "LR_DRIVE": "wheel_lr", "RR_DRIVE": "wheel_rr",
 }  # fmt: skip
 WHEELS = ["lf", "rf", "lm", "rm", "lr", "rr"]  # the order of wheels_xy_m in the config
+POSE_HZ = 20
 
 
 def kind(name: str) -> str:
@@ -77,8 +78,18 @@ def joint_sdf(joint: dict, cfg: dict) -> str:
 
 
 def motors_sdf(joints: list[dict], cfg: dict) -> str:
-    """Our differential plugin and Gazebo's own controllers: a speed command per wheel, an angle command per steering joint."""
+    """Our differential plugin, Gazebo's own controllers (a speed command per wheel, an angle command
+    per steering joint) and a publisher of the rover's true pose on /model/rover/pose.
+
+    The steering topics are named here because Gazebo's default name has a part that is just "0",
+    which ROS does not accept in a topic name.
+    """
     out = f"""
+    <plugin filename="gz-sim-pose-publisher-system" name="gz::sim::systems::PosePublisher">
+      <publish_nested_model_pose>true</publish_nested_model_pose>
+      <publish_link_pose>false</publish_link_pose>
+      <update_frequency>{POSE_HZ}</update_frequency>
+    </plugin>
     <plugin filename="gz-sim-python-system-loader-system" name="gz::sim::systems::PythonSystemLoader">
       <module_name>rocker_differential</module_name>
       <stiffness>{cfg["differential"]["stiffness_n_m_rad"]}</stiffness>
@@ -95,6 +106,7 @@ def motors_sdf(joints: list[dict], cfg: dict) -> str:
             out += f"""
     <plugin filename="gz-sim-joint-position-controller-system" name="gz::sim::systems::JointPositionController">
       <joint_name>{name}</joint_name>
+      <topic>/model/rover/joint/{name}/cmd_pos</topic>
       <use_velocity_commands>true</use_velocity_commands>
     </plugin>"""
     return out

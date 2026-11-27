@@ -1,6 +1,7 @@
 """Mission loop: the rover follows a plan on the belief map while the simulator checks the truth.
 
-Each simulation step the rover senses the ground around it (the truth replaces the
+`Mission` holds the decisions; `run_mission` moves the rover one cell per step on the grid, and
+the ROS layer moves it in Gazebo instead. Each simulation step the rover senses the ground around it (the truth replaces the
 belief there), replans (always, or only once its route is blocked or has become costlier
 than planned by more than `replan_cost_rise`), lets the helicopter scout if a strategy is
 set (a flight is instant on the rover's clock and is followed by a replan), and moves one
@@ -46,64 +47,83 @@ def to_cell(point_m: list[float], cell_m: float) -> Cell:
     return round(point_m[0] / cell_m), round(point_m[1] / cell_m)
 
 
-def run_mission(truth: Truth, belief: Belief, cfg: dict[str, Any]) -> MissionResult:
-    mission = cfg["mission"]
-    cell_m = truth.terrain.cell_m
-    start = to_cell(mission["start_m"], cell_m)
-    goal = to_cell(mission["goal_m"], cell_m)
-    sensor_cells = mission["sensor_radius_m"] / cell_m
+class Mission:
+    """One mission's decisions: sense, replan, scout. The caller moves the rover (`run_mission`, or a ROS node)."""
 
-    planner = PLANNERS[mission["planner"]](belief.cost, goal)
-    scout = Scout(truth, start, cfg) if cfg["scouting"]["strategy"] != "none" else None
-    bias = CostBias(belief) if mission["unseen_cost"] == "bias_corrected" else None
-    result = MissionResult(path=[start])
-    plan: list[Cell] = []  # remaining route, starting at the rover's cell
-    planned_cost = 0.0  # what the remaining route was believed to cost when it was planned
+    def __init__(self, truth: Truth, belief: Belief, cfg: dict[str, Any]) -> None:
+        self.truth, self.belief, self.cfg = truth, belief, cfg
+        mission, cell_m = cfg["mission"], truth.terrain.cell_m
+        start = to_cell(mission["start_m"], cell_m)
+        self.goal = to_cell(mission["goal_m"], cell_m)
+        self.sensor_cells = mission["sensor_radius_m"] / cell_m
+        self.planner = PLANNERS[mission["planner"]](belief.cost, self.goal)
+        self.scout = Scout(truth, start, cfg) if cfg["scouting"]["strategy"] != "none" else None
+        self.bias = CostBias(belief) if mission["unseen_cost"] == "bias_corrected" else None
+        self.result = MissionResult(path=[start], reached_goal=start == self.goal)
+        if self.scout:
+            self.result.flights = self.scout.flights
+        self.plan: list[Cell] = []  # remaining route, starting at the rover's cell
+        self.planned_cost = 0.0  # what the remaining route was believed to cost when it was planned
 
-    def learn(newly_seen: np.ndarray) -> None:
+    @property
+    def cell(self) -> Cell:
+        return self.result.path[-1]
+
+    def learn(self, newly_seen: np.ndarray) -> None:
         """Pass newly seen cells to the planner; with bias correction, re-estimate unseen ground when it has drifted."""
-        nonlocal planner, plan
-        planner.update(newly_seen)
-        if bias:
-            bias.observe(belief, newly_seen)
-            if abs(bias.estimate() - bias.applied) > mission["bias_tolerance"]:
-                bias.apply(belief)
-                result.bias_updates += 1
-                planner = PLANNERS[mission["planner"]](belief.cost, goal)  # every unseen cell changed: start afresh
-                plan = []
+        mission = self.cfg["mission"]
+        self.planner.update(newly_seen)
+        if self.bias:
+            self.bias.observe(self.belief, newly_seen)
+            if abs(self.bias.estimate() - self.bias.applied) > mission["bias_tolerance"]:
+                self.bias.apply(self.belief)
+                self.result.bias_updates += 1
+                self.planner = PLANNERS[mission["planner"]](self.belief.cost, self.goal)  # every unseen cell changed: start afresh
+                self.plan = []
 
-    def replan() -> bool:
-        nonlocal plan, planned_cost
+    def replan(self) -> bool:
         tic = time.perf_counter()
-        new_plan = planner.plan(result.path[-1])
-        result.planning_s += time.perf_counter() - tic
-        result.plans += 1
-        plan = new_plan
-        planned_cost = path_cost(belief.cost, plan)
-        return bool(plan)
+        self.plan = self.planner.plan(self.cell)
+        self.result.planning_s += time.perf_counter() - tic
+        self.result.plans += 1
+        self.planned_cost = path_cost(self.belief.cost, self.plan)
+        return bool(self.plan)
 
-    while result.path[-1] != goal and result.steps < mission["max_steps"]:
-        learn(reveal(belief, truth, result.path[-1], sensor_cells))
-        believed_cost = path_cost(belief.cost, plan)
-        stale = not plan or not math.isfinite(believed_cost) or believed_cost - planned_cost > mission["replan_cost_rise"]
-        if stale and not replan():
-            break  # no route on the belief: stop rather than drive into a known hazard
+    def think(self) -> bool:
+        """Sense around the rover, replan if the route has gone stale, let the helicopter scout.
 
-        if scout:
-            scanned = scout.step(belief, plan)
+        False if no route is left on the belief: stop rather than drive into a known hazard.
+        """
+        self.learn(reveal(self.belief, self.truth, self.cell, self.sensor_cells))
+        believed_cost = path_cost(self.belief.cost, self.plan)
+        rise = believed_cost - self.planned_cost
+        stale = not self.plan or not math.isfinite(believed_cost) or rise > self.cfg["mission"]["replan_cost_rise"]
+        if stale and not self.replan():
+            return False
+        if self.scout:
+            scanned = self.scout.step(self.belief, self.plan)
+            self.result.flown_m = self.scout.heli.flown_m
             if scanned is not None:
-                learn(scanned)
-                if not replan():
-                    break
+                self.learn(scanned)
+                if not self.replan():
+                    return False
+        return True
 
-        # The move just ahead is already sensed, so its cost is the same now as at planning time.
-        planned_cost -= path_cost(belief.cost, plan[:2])
-        plan = plan[1:]
-        result.path.append(plan[0])
-        if truth.hazard[plan[0]]:
-            result.risk_events += 1
+    def move_to(self, cell: Cell) -> None:
+        """The rover is now on `cell`: normally the plan's next cell; anywhere else and the plan is dropped."""
+        if len(self.plan) > 1 and cell == self.plan[1]:
+            # The move just made was already sensed, so its cost is the same now as at planning time.
+            self.planned_cost -= path_cost(self.belief.cost, self.plan[:2])
+            self.plan = self.plan[1:]
+        else:
+            self.plan = []
+        self.result.path.append(cell)
+        self.result.risk_events += bool(self.truth.hazard[cell])
+        self.result.reached_goal = cell == self.goal
 
-    result.reached_goal = result.path[-1] == goal
-    if scout:
-        result.flights, result.flown_m = scout.flights, scout.heli.flown_m
-    return result
+
+def run_mission(truth: Truth, belief: Belief, cfg: dict[str, Any]) -> MissionResult:
+    mission = Mission(truth, belief, cfg)
+    while mission.cell != mission.goal and mission.result.steps < cfg["mission"]["max_steps"] and mission.think():
+        mission.move_to(mission.plan[1])
+    return mission.result

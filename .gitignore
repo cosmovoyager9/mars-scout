@@ -18,3 +18,8 @@ CLAUDE.md
 LOG.md
 CHECKLIST.md
 docs/REPORT_NOTES.md
+
+# ROS 2 workspace: colcon's outputs
+ros_ws/build/
+ros_ws/install/
+ros_ws/log/

@@ -62,7 +62,7 @@ def command(speed_m_s: float, turn_rad_s: float, rover: dict) -> None:
     steer, spin = wheel_commands(speed_m_s, turn_rad_s, np.array(rover["wheels_xy_m"]), rover["wheel"]["radius_m"])
     for name, angle, rate in zip(WHEELS, steer, spin):
         if name in STEERED:
-            gz_tools.publish(f"/model/rover/joint/steer_{name}_joint/0/cmd_pos", "gz.msgs.Double", f"data: {angle}")
+            gz_tools.publish(f"/model/rover/joint/steer_{name}_joint/cmd_pos", "gz.msgs.Double", f"data: {angle}")
         gz_tools.publish(f"/model/rover/joint/wheel_{name}_joint/cmd_vel", "gz.msgs.Double", f"data: {rate}")
 
 
