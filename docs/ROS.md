@@ -55,6 +55,7 @@ Two earlier attempts on this stretch failed, and each led to a fix: the rover ti
 - **`helicopter_pilot`** (`helicopter_pilot.py`): the pilot. The helicopter is kinematic, so "flying" means telling Gazebo twenty times a second where it is: straight up, along the flight's points at 5 m/s and 5 m above the ground, straight down. Flight time is the core library's (20 s for take-off and landing + distance / speed). It spins the rotors, draws the strip being scanned for RViz as it goes (removed on landing, when the belief map shows what was found), and reports when it has landed.
 - **`parameter_bridge`** (from `ros_gz_bridge`, not ours): the interpreter between Gazebo's messages and ROS's: clock and rover pose into ROS, wheel, steering and rotor commands and the "create" and "set pose" services into Gazebo.
 - **RViz**: the top-down map view (`rviz/mission.rviz`).
+- **Gazebo** runs as two processes, the simulation (`gz sim -s`) and its window (`gz sim -g`). When the simulation ends, the launch ends; the mission node also stops by itself if the simulation never answers or its clock goes silent for 10 s.
 
 Our three nodes run with the project's own Python (`.venv`): the core library needs numba, which is installed there and fails to import under the system Python (it trips over the system's older `coverage` package).
 
@@ -103,5 +104,5 @@ The two 60 m missions of step 20 (default start and goal, one per patch) were la
 
 - Only one mission at a time: a second Gazebo on the same machine publishes on the same topics and the two missions mix. The launch file refuses to start while another Gazebo is running.
 - RViz prints one error when it first draws a map ("indexed_8bit_image ... active samplers with a different type refer to the same texture image unit"), with the graphics card and with software drawing alike, every time. It comes from RViz's own shader for map displays; the maps are drawn correctly. Cause not looked for further.
-- Gazebo's window once crashed in the graphics driver when RViz started in the same instant (2026-11-26). Three tries to repeat that on 2026-11-28 (both started together) gave no crash, so the cause is unknown; the launch file still starts RViz 8 s after Gazebo.
+- **Gazebo's window can crash while it starts.** Now and then the window process dies in the WSL NVIDIA graphics driver within seconds of starting (seen three times in a few dozen starts; the window started on its own did not crash in 20 starts). Started as plain `gz sim`, that took the simulation down with it. The launch file therefore runs the simulation and the window as two processes: a crashed window is opened again (up to four tries) and the mission goes on. Seen working once when the driver crash happened by itself, and once with the window killed on purpose.
 - ROS does not accept Gazebo's default steering topic names (a name part that is just "0"); the rover model names them `.../steer_<wheel>_joint/cmd_pos`.

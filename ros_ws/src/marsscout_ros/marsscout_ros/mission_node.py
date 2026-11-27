@@ -14,14 +14,17 @@ from __future__ import annotations
 import array
 import json
 import math
+import time
 from pathlib import Path as FilePath
 
 import numpy as np
 import rclpy
 from geometry_msgs.msg import PoseStamped, TransformStamped
 from nav_msgs.msg import OccupancyGrid, Path
+from rclpy.clock import Clock, ClockType
 from rclpy.node import Node
 from ros_gz_interfaces.srv import SpawnEntity
+from rosgraph_msgs.msg import Clock as RosClock
 from std_msgs.msg import Empty
 from tf2_ros import StaticTransformBroadcaster, TransformBroadcaster
 from visualization_msgs.msg import Marker, MarkerArray
@@ -39,6 +42,8 @@ ROVER_DROP_M = 0.3  # the rover is let go this far above the ground and settles 
 HELICOPTER_BESIDE_M = 4.0  # the helicopter starts this far east of the rover (they share a cell in the core library)
 STEP_M = 1.0  # the mission takes a step (sense, replan, scout) every time the rover has driven this far: a cell's length
 ROUTE_SPACING_M = 1.0  # spacing of the points of the route sent to the driver
+GAZEBO_WAIT_S = 60  # how long to wait for the simulation at the start
+GAZEBO_SILENT_S = 10.0  # no clock tick from Gazebo for this long (real time): the simulation is gone (a paused one still ticks)
 OFF_LINE_M = 1.0  # further than this beside its line, the rover has left it: the mission plans from where it really is
 TRACK_STEP_M = 0.25  # spacing of the points of the driven track shown in RViz
 MAP_PERIOD_S = 2.0  # the belief maps are large; send them at most this often
@@ -96,6 +101,9 @@ class MissionNode(Node):
         self.create_subscription(PoseStamped, "/model/rover/pose", self.on_pose, 10)
         self.create_subscription(Empty, "flight_done", self.on_landed, 10)
         self.create_timer(MAP_PERIOD_S, self.publish_maps)
+        self.last_tick_s = time.monotonic()
+        self.create_subscription(RosClock, "/clock", self.on_tick, 10)
+        self.create_timer(1.0, self.check_gazebo, clock=Clock(clock_type=ClockType.STEADY_TIME))  # real time: simulated time stops with Gazebo
         self.get_logger().info(f"{self.world}: {cfg['scouting']['strategy']}, unseen cost {cfg['mission']['unseen_cost']}, "
                                f"from cell {self.mission.cell} to {self.mission.goal}")
 
@@ -110,8 +118,12 @@ class MissionNode(Node):
     def spawn_robots(self) -> tuple[float, float]:
         """Put both robots at the start, the rover facing the goal. Returns where the helicopter stands."""
         spawn = self.create_client(SpawnEntity, f"/world/{self.world}/create")
-        while not spawn.wait_for_service(timeout_sec=2.0):
+        for _ in range(GAZEBO_WAIT_S // 2):
+            if spawn.wait_for_service(timeout_sec=2.0):
+                break
             self.get_logger().info("waiting for Gazebo...")
+        else:
+            raise SystemExit(f"no Gazebo simulation of {self.world} answered within {GAZEBO_WAIT_S} s")
         start, goal = self.mission.cell, self.mission.goal
         (x, y), (goal_x, goal_y) = self.xy(start), self.xy(goal)
         beside = (start[0], start[1] + round(HELICOPTER_BESIDE_M / self.frame.cell_m))
@@ -125,6 +137,14 @@ class MissionNode(Node):
         return self.xy(beside)
 
     # The mission ------------------------------------------------------------------------------
+
+    def check_gazebo(self) -> None:
+        if not self.finished and time.monotonic() - self.last_tick_s > GAZEBO_SILENT_S:
+            self.finish("Gazebo's simulation is gone")
+            raise SystemExit("mission stopped: Gazebo's simulation is gone")
+
+    def on_tick(self, _: RosClock) -> None:
+        self.last_tick_s = time.monotonic()
 
     def on_pose(self, msg: PoseStamped) -> None:
         position = msg.pose.position

@@ -1,4 +1,4 @@
-"""Start one mission: Gazebo with the terrain, the bridge between Gazebo and ROS, our three nodes, RViz.
+"""Start one mission: Gazebo's simulation and its window, the bridge between Gazebo and ROS, our three nodes, RViz.
 
     ros2 launch marsscout_ros mission.launch.py                       # default: a 60 m drive on the landing patch
     ros2 launch marsscout_ros mission.launch.py patch:=rough speed:=0.5 window:=false rviz:=false
@@ -6,6 +6,11 @@
 
 Our nodes run with the project's own Python (.venv) because the core library's packages (numba)
 are installed there and clash with the system's Python packages.
+
+Gazebo's simulation (server) and its window are two processes here. Under WSL2 the window now
+and then crashes in the graphics driver while it starts; started together as plain `gz sim`,
+that took the simulation down with it. Now a crashed window is opened again and the mission
+goes on; when the simulation itself ends, everything ends.
 """
 
 import subprocess
@@ -13,14 +18,15 @@ from pathlib import Path
 
 import yaml
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, ExecuteProcess, OpaqueFunction, TimerAction
+from launch.actions import DeclareLaunchArgument, ExecuteProcess, OpaqueFunction, RegisterEventHandler, Shutdown
 from launch.conditions import IfCondition
+from launch.event_handlers import OnProcessExit
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 
 WHEELS = ["lf", "rf", "lm", "rm", "lr", "rr"]
 STEERED = ["lf", "rf", "lr", "rr"]
-RVIZ_DELAY_S = 8.0
+WINDOW_TRIES = 4  # how often Gazebo's window is opened before giving up on it
 REAL_SPEED_M_S = 0.0422  # the real rover's top speed (configs/gazebo_rover.yaml)
 # With `colcon build --symlink-install` this file is a link into the repository, four folders down.
 REPO = Path(__file__).resolve().parents[4]
@@ -51,9 +57,10 @@ def setup(context):
         raise RuntimeError("a Gazebo simulation is already running on this computer: close it first (two simulations would mix)")
 
     gazebo = ExecuteProcess(
-        cmd=["gz", "sim", "-r", *([] if value["window"] == "true" else ["-s", "--headless-rendering"]), str(repo / "data" / "gazebo" / f"{world}.sdf")],
+        cmd=["gz", "sim", "-s", "-r", *([] if value["window"] == "true" else ["--headless-rendering"]), str(repo / "data" / "gazebo" / f"{world}.sdf")],
         additional_env={"PYTHONPATH": f"{repo / 'gazebo' / 'systems'}:" + context.environment.get("PYTHONPATH", "")},  # our Gazebo plugin
         output="screen",
+        on_exit=Shutdown(reason="Gazebo's simulation has ended"),
     )  # fmt: skip
 
     number, to_ros, to_gazebo = "std_msgs/msg/Float64", "[", "]"
@@ -72,13 +79,31 @@ def setup(context):
     faster = [] if abs(times - 1) < 0.01 else [f"Rover shown at {times:.0f}x real speed (flights not sped up)"]
     label = "\n".join([*([value["note"]] if value["note"] else []), *faster])
 
-    # The window's camera tracking plugin takes its target through two services, once the window and the rover exist.
+    # The window's camera tracking plugin takes its target through two services. It drops a target that is not in
+    # its scene yet, so: wait for the rover, ask until the window answers, and ask once more when its scene has caught up.
     ask = "gz service --timeout 2000 --reptype gz.msgs.Boolean"
-    follow = ExecuteProcess(
-        cmd=["bash", "-c", f"until {ask} -s /gui/follow --reqtype gz.msgs.StringMsg --req 'data: \"rover\"' | grep -q true; do sleep 2; done; "
-                           f"{ask} -s /gui/follow/offset --reqtype gz.msgs.Vector3d --req '{value['follow_offset']}'"],
-        condition=IfCondition(str(value["follow"] == "true" and value["window"] == "true")),
-    )  # fmt: skip
+    target = f"{ask} -s /gui/follow --reqtype gz.msgs.StringMsg --req 'data: \"rover\"' 2>/dev/null | grep -q true"
+    offset = f"{ask} -s /gui/follow/offset --reqtype gz.msgs.Vector3d --req '{value['follow_offset']}' > /dev/null 2>&1"
+    follow = (f"for try in $(seq 30); do gz topic -l 2>/dev/null | grep -q /model/rover/pose && {target} && break; sleep 2; done; "
+              f"{offset}; sleep 5; {target}; {offset}")  # fmt: skip
+
+    def window(tries_left: int) -> list:
+        """Gazebo's window, with the camera following the rover if asked for; opened again if it crashes."""
+        gui = ExecuteProcess(cmd=["gz", "sim", "-g"], output="screen")
+        actions = [gui]
+        if value["follow"] == "true":
+            actions.append(ExecuteProcess(cmd=["bash", "-c", follow]))
+
+        def reopen(event, _context):
+            if event.returncode in (0, None) or _context.is_shutdown:
+                return None  # closed by hand, or everything is stopping
+            if tries_left <= 1:
+                print("Gazebo's window crashed again; the mission goes on without it")
+                return None
+            print(f"Gazebo's window crashed while starting (exit code {event.returncode}); opening it again")
+            return window(tries_left - 1)
+
+        return [*actions, RegisterEventHandler(OnProcessExit(target_action=gui, on_exit=reopen))]
 
     def ours(module: str, parameters: dict) -> Node:
         return Node(executable=str(repo / ".venv" / "bin" / "python"), arguments=["-m", f"marsscout_ros.{module}"], cwd=str(repo),
@@ -92,8 +117,7 @@ def setup(context):
     ]  # fmt: skip
     rviz = Node(package="rviz2", executable="rviz2", arguments=["-d", str(Path(__file__).resolve().parents[1] / "rviz" / "mission.rviz")],
                 parameters=[{"use_sim_time": True}], condition=IfCondition(LaunchConfiguration("rviz")))  # fmt: skip
-    # RViz starts a little later: started in the same instant as the Gazebo window, Gazebo crashed in the graphics driver (seen once, WSL2).
-    return [gazebo, bridge, *nodes, TimerAction(period=RVIZ_DELAY_S, actions=[rviz, follow])]
+    return [gazebo, bridge, *nodes, rviz, *(window(WINDOW_TRIES) if value["window"] == "true" else [])]
 
 
 def generate_launch_description():
