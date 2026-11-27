@@ -5,7 +5,9 @@ from __future__ import annotations
 import numpy as np
 
 
-def wheel_commands(speed_m_s: float, turn_rad_s: float, wheels_xy_m: np.ndarray, radius_m: float) -> tuple[np.ndarray, np.ndarray]:
+def wheel_commands(
+    speed_m_s: float, turn_rad_s: float, wheels_xy_m: np.ndarray, radius_m: float
+) -> tuple[np.ndarray, np.ndarray]:
     """Steering angle (rad, left positive) and spin (rad/s, forward positive) for every wheel.
 
     The body is to move forward at `speed_m_s` while turning left at `turn_rad_s`. A wheel at
@@ -23,8 +25,15 @@ def wheel_commands(speed_m_s: float, turn_rad_s: float, wheels_xy_m: np.ndarray,
     return steer, spin
 
 
-def pure_pursuit(xy_m: np.ndarray, heading_rad: float, route_xy_m: np.ndarray, lookahead_m: float, top_speed_m_s: float,
-                 wheels_xy_m: np.ndarray, spot_turn_rad: float = 0.8) -> tuple[float, float]:  # fmt: skip
+def pure_pursuit(
+    xy_m: np.ndarray,
+    heading_rad: float,
+    route_xy_m: np.ndarray,
+    lookahead_m: float,
+    top_speed_m_s: float,
+    wheels_xy_m: np.ndarray,
+    spot_turn_rad: float = 0.8,
+) -> tuple[float, float]:
     """Forward speed (m/s) and turn rate (rad/s, left positive) that take the rover along a route.
 
     Aim at the route point `lookahead_m` beyond the point closest to the rover and drive the

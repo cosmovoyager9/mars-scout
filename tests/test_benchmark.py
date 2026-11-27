@@ -1,24 +1,28 @@
 import math
 
 import numpy as np
+from worlds import blank_belief, truth_of
 
-from marsscout.belief import Belief, Truth
+from marsscout.belief import Truth
 from marsscout.benchmark import fresh_copy, load_pairs, sample_pairs
 from marsscout.planners import astar
-from marsscout.terrain import Terrain
 
-BENCH = {"pairs_seed": 1, "pairs": 20, "min_distance_m": 30.0, "max_distance_m": 45.0, "clear_radius_m": 3.0,
-         "exclude_boxes": [[0, 20, 0, 20]]}
+BENCH = {
+    "pairs_seed": 1,
+    "pairs": 20,
+    "min_distance_m": 30.0,
+    "max_distance_m": 45.0,
+    "clear_radius_m": 3.0,
+    "exclude_boxes": [[0, 20, 0, 20]],
+}
 
 
 def walled_truth() -> Truth:
     """Flat ground with a wall with one gap, and a walled-off corner no route can leave."""
-    shape = (64, 64)
-    truth = Truth(Terrain(np.zeros(shape), 1.0), np.ones(shape), np.zeros(shape, dtype=bool))
-    truth.hazard[32, 5:] = True
-    truth.hazard[50, 50:] = truth.hazard[50:, 50] = True
-    truth.cost[truth.hazard] = np.inf
-    return truth
+    hazard = np.zeros((64, 64), dtype=bool)
+    hazard[32, 5:] = True
+    hazard[50, 50:] = hazard[50:, 50] = True
+    return truth_of(hazard)
 
 
 def test_pairs_follow_the_rules_and_repeat_for_a_seed() -> None:
@@ -35,18 +39,13 @@ def test_pairs_follow_the_rules_and_repeat_for_a_seed() -> None:
             assert not (row < 20 and col < 20) and not (row > 50 and col > 50)
 
 
-def test_fresh_copy_shares_nothing_with_the_prior() -> None:
-    shape = (4, 4)
-    prior = Belief(Terrain(np.zeros(shape), 1.0), np.ones(shape), np.ones(shape), np.zeros(shape, dtype=bool))
+def test_fresh_copy_shares_no_map_with_the_prior() -> None:
+    prior = blank_belief((4, 4))
     copy = fresh_copy(prior)
-    copy.cost[:] = 9.0
-    copy.uncertainty[:] = 0.0
-    copy.terrain.height[:] = 3.0
-    copy.hazard[:] = True
-    copy.ground[:] = 9.0
-    copy.seen[:] = True
-    assert (prior.cost == 1.0).all() and (prior.uncertainty == 1.0).all() and not prior.terrain.height.any() and not prior.hazard.any()
-    assert (prior.ground == 1.0).all() and not prior.seen.any()
+    copy.cost[:] = copy.ground[:] = 9.0
+    copy.hazard[:] = copy.known[:] = copy.seen[:] = True
+    assert (prior.cost == 1.0).all() and (prior.ground == 1.0).all()
+    assert not prior.hazard.any() and not prior.known.any() and not prior.seen.any()
 
 
 def test_the_kept_pairs_are_the_fifty_first_drawn() -> None:

@@ -2,7 +2,8 @@
 scouting strategy) against the rover's true position in Gazebo.
 
 Every metre the rover drives, the mission senses the ground around it (line of sight from the
-mast camera), replans and lets the scouting strategy decide on a flight. The rover driver gets the route; the helicopter
+mast camera), replans and lets the scouting strategy decide on a flight. The rover driver gets the route;
+the helicopter
 pilot gets the flight, and the rover is held until the helicopter has landed (in the core
 library a flight takes no rover time). Localisation is perfect: the pose is Gazebo's own.
 
@@ -29,7 +30,7 @@ from std_msgs.msg import Empty
 from tf2_ros import StaticTransformBroadcaster, TransformBroadcaster
 from visualization_msgs.msg import Marker, MarkerArray
 
-from marsscout.belief import Truth, prior_from_config
+from marsscout.belief import Truth, block, prior_from_config
 from marsscout.config import load_config
 from marsscout.heightmap import from_terrain
 from marsscout.planners import Cell
@@ -39,12 +40,19 @@ from marsscout_ros.common import LATCHED, MAP_FRAME, heading_of, pose_at, run_no
 
 MODELS = FilePath("data/models")
 ROVER_DROP_M = 0.3  # the rover is let go this far above the ground and settles on its suspension
-HELICOPTER_BESIDE_M = 4.0  # the helicopter starts this far east of the rover (they share a cell in the core library)
-STEP_M = 1.0  # the mission takes a step (sense, replan, scout) every time the rover has driven this far: a cell's length
+HELICOPTER_BESIDE_M = (
+    4.0  # the helicopter starts this far east of the rover (they share a cell in the core library)
+)
+# the mission takes a step (sense, replan, scout) every time the rover has driven this far: a cell's length
+STEP_M = 1.0
 ROUTE_SPACING_M = 1.0  # spacing of the points of the route sent to the driver
+MAX_STRAYS = 5  # a rover carried onto known no-go ground this often gives up
 GAZEBO_WAIT_S = 60  # how long to wait for the simulation at the start
-GAZEBO_SILENT_S = 10.0  # no clock tick from Gazebo for this long (real time): the simulation is gone (a paused one still ticks)
-OFF_LINE_M = 1.0  # further than this beside its line, the rover has left it: the mission plans from where it really is
+# no clock tick from Gazebo for this long (real time): the simulation is gone (a paused one still ticks)
+GAZEBO_SILENT_S = 10.0
+OFF_LINE_M = (
+    1.0  # further than this beside its line, the rover has left it: the mission plans from where it really is
+)
 TRACK_STEP_M = 0.25  # spacing of the points of the driven track shown in RViz
 MAP_PERIOD_S = 2.0  # the belief maps are large; send them at most this often
 LAYER_M = 0.1  # spacing of the display layers in RViz
@@ -62,15 +70,21 @@ class MissionNode(Node):
         cfg = load_config(self.declare_parameter("config", "configs/default.yaml").value, patch)
         cfg["mission"]["start_m"] = list(self.declare_parameter("start_m", cfg["mission"]["start_m"]).value)
         cfg["mission"]["goal_m"] = list(self.declare_parameter("goal_m", cfg["mission"]["goal_m"]).value)
-        cfg["mission"]["unseen_cost"] = self.declare_parameter("unseen_cost", "bias_corrected").value
-        cfg["scouting"]["strategy"] = self.declare_parameter("strategy", "uncertainty_driven").value
-        self.result_file = FilePath(self.declare_parameter("result_file", "results/ros/last_mission.json").value)
+        cfg["mission"]["map_correction"] = self.declare_parameter(
+            "map_correction", cfg["mission"]["map_correction"]
+        ).value
+        cfg["scouting"]["strategy"] = self.declare_parameter("strategy", cfg["scouting"]["strategy"]).value
+        self.result_file = FilePath(
+            self.declare_parameter("result_file", "results/ros/last_mission.json").value
+        )
         label = self.declare_parameter("label", "").value  # text shown in RViz above the route
         self.cfg, self.world = cfg, f"jezero_{patch}"
 
-        terrain = from_config(cfg["terrain"], cfg["seed"])
+        terrain = from_config(cfg["terrain"])
         self.truth = Truth.from_terrain(terrain, cfg["traversability"], cfg["footprint"])
-        belief = prior_from_config(terrain, cfg["prior"], cfg["traversability"], cfg["seed"], cfg["footprint"])
+        belief = prior_from_config(
+            terrain, cfg["prior"], cfg["traversability"], cfg["seed"], cfg["footprint"]
+        )
         self.frame = from_terrain(terrain)  # converts between grid cells and Gazebo's x, y
         self.mission = Mission(self.truth, belief, cfg)
         self.started = self.holding = self.finished = self.map_changed = False
@@ -78,8 +92,12 @@ class MissionNode(Node):
         self.last_xy: tuple[float, float] | None = None
         self.under: Cell | None = None  # the cell under the rover's centre
         self.driven_m = self.true_cost = 0.0
-        self.hazard_entries = self.centre_hazard_entries = 0
-        self.leg: np.ndarray | None = None  # the straight line the rover is on: from where the mission placed it to its aim point (cells)
+        self.hazard_entries = 0
+        self.strays = 0  # times the rover found itself on ground it already knew to be no-go
+        self.leg: np.ndarray | None = (
+            # the straight line the rover is on: from where the mission placed it to its aim point (cells)
+            None
+        )
         self.off_line_m: list[float] = []  # the rover's distance from that line, at every pose
 
         self.plan_pub = self.create_publisher(Path, "plan", LATCHED)
@@ -103,9 +121,13 @@ class MissionNode(Node):
         self.create_timer(MAP_PERIOD_S, self.publish_maps)
         self.last_tick_s = time.monotonic()
         self.create_subscription(RosClock, "/clock", self.on_tick, 10)
-        self.create_timer(1.0, self.check_gazebo, clock=Clock(clock_type=ClockType.STEADY_TIME))  # real time: simulated time stops with Gazebo
-        self.get_logger().info(f"{self.world}: {cfg['scouting']['strategy']}, unseen cost {cfg['mission']['unseen_cost']}, "
-                               f"from cell {self.mission.cell} to {self.mission.goal}")
+        self.create_timer(
+            1.0, self.check_gazebo, clock=Clock(clock_type=ClockType.STEADY_TIME)
+        )  # real time: simulated time stops with Gazebo
+        self.get_logger().info(
+            f"{self.world}: {cfg['scouting']['strategy']}, map {cfg['mission']['map_correction']}, "
+            f"from cell {self.mission.cell} to {self.mission.goal}"
+        )
 
     # Grid <-> Gazebo -------------------------------------------------------------------------
 
@@ -127,8 +149,10 @@ class MissionNode(Node):
         start, goal = self.mission.cell, self.mission.goal
         (x, y), (goal_x, goal_y) = self.xy(start), self.xy(goal)
         beside = (start[0], start[1] + round(HELICOPTER_BESIDE_M / self.frame.cell_m))
-        robots = {"rover": pose_at(x, y, self.ground_z(start) + ROVER_DROP_M, math.atan2(goal_y - y, goal_x - x)),
-                  "helicopter": pose_at(*self.xy(beside), self.ground_z(beside))}  # fmt: skip
+        robots = {
+            "rover": pose_at(x, y, self.ground_z(start) + ROVER_DROP_M, math.atan2(goal_y - y, goal_x - x)),
+            "helicopter": pose_at(*self.xy(beside), self.ground_z(beside)),
+        }
         for name, pose in robots.items():
             request = SpawnEntity.Request()
             request.entity_factory.name, request.entity_factory.pose = name, pose
@@ -149,7 +173,9 @@ class MissionNode(Node):
     def on_pose(self, msg: PoseStamped) -> None:
         position = msg.pose.position
         xy = (position.x, position.y)
-        self.rover_pub.publish(stamped(pose_at(*xy, 4 * LAYER_M, heading_of(msg.pose.orientation)), msg.header.stamp))
+        self.rover_pub.publish(
+            stamped(pose_at(*xy, 4 * LAYER_M, heading_of(msg.pose.orientation)), msg.header.stamp)
+        )
         self.send_rover_frame(msg)
         if self.finished:
             return
@@ -158,7 +184,10 @@ class MissionNode(Node):
         if not self.started:
             self.started = True
             self.decide()
-        elif math.dist(here, self.mission.position) * self.frame.cell_m >= STEP_M or cell_of(here) == self.mission.goal:
+        elif (
+            math.dist(here, self.mission.position) * self.frame.cell_m >= STEP_M
+            or cell_of(here) == self.mission.goal
+        ):
             self.mission.move_to(self.place_on_line(here))
             if self.mission.cell == self.mission.goal:
                 self.finish("reached the goal")
@@ -166,8 +195,9 @@ class MissionNode(Node):
                 self.decide()
 
     def place_on_line(self, here: tuple[float, float]) -> tuple[float, float]:
-        """Where the mission takes the rover to be: the point of its line nearest to it. Planning from the rover's
-        true position instead would move the line under a rover that slips sideways, and nothing would bring it back;
+        """Where the mission takes the rover to be: the point of its line nearest to it. Planning from the
+        rover's true position instead would move the line under a rover that slips sideways, and nothing would
+        bring it back;
         from a point on the line the route stays put and the driver steers back onto it."""
         (row, col), beside_m = self.nearest_on_line(here)
         return (row, col) if beside_m <= OFF_LINE_M else (float(here[0]), float(here[1]))
@@ -183,17 +213,21 @@ class MissionNode(Node):
     def measure(self, xy: tuple[float, float], under: Cell) -> None:
         """Score the drive on the rover's true position: distance, cost and hazards met; extend the track.
 
-        As in the benchmark, a hazard entry is a true hazard under the rover's body (closer than its half-width).
+        As in the benchmark, a hazard entry is a true hazard under the rover's body (closer than its
+        half-width).
         """
         over_hazard = bool(self.truth.contact[under])
         if self.last_xy is not None:
             step_m = math.dist(self.last_xy, xy)
             self.driven_m += step_m
-            if not over_hazard:  # metres with a hazard under the body have no cost; they are counted as hazard entries
-                self.true_cost += step_m * self.truth.scoring[under]  # same unit as the planner's route cost: metres x cost
+            if (
+                not over_hazard
+            ):  # metres with a hazard under the body have no cost; they are counted as hazard entries
+                self.true_cost += (
+                    step_m * self.truth.ground[under]
+                )  # the terrain's cost alone, as in the benchmark: metres x cost
         if under != self.under:
             self.hazard_entries += over_hazard
-            self.centre_hazard_entries += bool(self.truth.hazard[under])
         self.last_xy, self.under = xy, under
         if not self.holding:
             self.off_line_m.append(self.nearest_on_line(self.frame.to_grid(*xy))[1])
@@ -202,7 +236,8 @@ class MissionNode(Node):
             self.publish_route(self.driven_pub, self.track)
 
     def send_rover_frame(self, msg: PoseStamped) -> None:
-        """Tell RViz where the rover is as a frame, so that the map frame exists and a view can follow the rover."""
+        """Tell RViz where the rover is as a frame, so that the map frame exists and a view can follow the
+        rover."""
         frame = TransformStamped()
         frame.header.frame_id, frame.header.stamp, frame.child_frame_id = MAP_FRAME, msg.header.stamp, "rover"
         t, p = frame.transform.translation, msg.pose.position
@@ -213,6 +248,9 @@ class MissionNode(Node):
     def decide(self) -> None:
         """One step of the core mission at the rover's cell; pass on whatever it decided."""
         flights = len(self.mission.result.flights)
+        if self.strayed() and not self.give_up_passage():
+            self.finish("could not hold its route")
+            return
         if not self.mission.think():
             self.finish("no route left on the belief map")
             return
@@ -220,10 +258,36 @@ class MissionNode(Node):
         if len(self.mission.result.flights) > flights:
             self.holding = True
             self.publish_route(self.plan_pub, [])  # the rover waits while the helicopter flies
-            self.publish_route(self.before_scan_pub, [self.xy(cell) for cell in self.mission.plan_before_scan])
+            self.publish_route(
+                self.before_scan_pub, [self.xy(cell) for cell in self.mission.plan_before_scan]
+            )
             self.publish_flight(self.mission.result.flights[-1])
         elif not self.holding:
             self.publish_plan()
+
+    def strayed(self) -> bool:
+        """The rover stands on ground the belief already had as no-go: it could not hold its route here.
+        (The grid rover of the benchmark never does this; one driven by a real controller on a side slope
+        can.)"""
+        mission = self.mission
+        return mission.retreat is None and not math.isfinite(mission.belief.cost[mission.cell])
+
+    def give_up_passage(self) -> bool:
+        """Block the free ground around the rover, so that after backing out the next route goes another way
+        instead of trying the same passage again. False once this has happened too often."""
+        self.strays += 1
+        if self.strays > MAX_STRAYS:
+            return False
+        belief, (row, col) = self.mission.belief, self.mission.cell
+        around = [
+            (r, c)
+            for r in range(row - 2, row + 3)
+            for c in range(col - 2, col + 3)
+            if math.isfinite(belief.cost[r, c])
+        ]
+        if around:
+            self.mission.planner.update(block(belief, around))
+        return True
 
     def on_landed(self, _: Empty) -> None:
         self.holding = False
@@ -234,13 +298,31 @@ class MissionNode(Node):
         self.publish_route(self.plan_pub, [])
         self.publish_maps()
         result = self.mission.result
-        summary = {"world": self.world, "strategy": self.cfg["scouting"]["strategy"], "unseen_cost": self.cfg["mission"]["unseen_cost"],
-                   "start_cell": result.path[0], "goal_cell": self.mission.goal, "ended": why, "reached_goal": result.reached_goal,
-                   "driven_m": self.driven_m, "mission_steps": result.steps, "hazard_entries": self.hazard_entries,
-                   "centre_hazard_entries": self.centre_hazard_entries, "replans": result.replans,
-                   "true_cost_along_track": self.true_cost, "strays": result.strays, "back_out_steps": result.back_out_steps,
-                   "off_line_m": dict(zip(("median", "p95", "max"), np.percentile(self.off_line_m or [0.0], [50, 95, 100]).round(3).tolist())),
-                   "flights": len(result.flights), "flown_m": result.flown_m, "sim_time_s": self.get_clock().now().nanoseconds / 1e9}  # fmt: skip
+        summary = {
+            "world": self.world,
+            "strategy": self.cfg["scouting"]["strategy"],
+            "map_correction": self.cfg["mission"]["map_correction"],
+            "start_cell": result.path[0],
+            "goal_cell": self.mission.goal,
+            "ended": why,
+            "reached_goal": result.reached_goal,
+            "driven_m": self.driven_m,
+            "mission_steps": result.steps,
+            "hazard_entries": self.hazard_entries,
+            "replans": result.replans,
+            "true_cost_along_track": self.true_cost,
+            "strays": self.strays,
+            "back_out_steps": result.back_out_steps,
+            "off_line_m": dict(
+                zip(
+                    ("median", "p95", "max"),
+                    np.percentile(self.off_line_m or [0.0], [50, 95, 100]).round(3).tolist(),
+                )
+            ),
+            "flights": len(result.flights),
+            "flown_m": result.flown_m,
+            "sim_time_s": self.get_clock().now().nanoseconds / 1e9,
+        }
         self.result_file.parent.mkdir(parents=True, exist_ok=True)
         self.result_file.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
         self.get_logger().info(f"mission over: {why}; {summary}")
@@ -253,7 +335,10 @@ class MissionNode(Node):
         self.leg = legs[:2]
         along = np.concatenate([[0.0], np.cumsum(np.hypot(*np.diff(legs, axis=0).T))]) * self.frame.cell_m
         at = np.append(np.arange(0.0, along[-1], ROUTE_SPACING_M), along[-1])
-        self.publish_route(self.plan_pub, [self.xy((np.interp(d, along, legs[:, 0]), np.interp(d, along, legs[:, 1]))) for d in at])
+        self.publish_route(
+            self.plan_pub,
+            [self.xy((np.interp(d, along, legs[:, 0]), np.interp(d, along, legs[:, 1]))) for d in at],
+        )
 
     def publish_route(self, publisher, points: list[tuple[float, float]]) -> None:
         stamp = self.get_clock().now().to_msg()
@@ -266,29 +351,40 @@ class MissionNode(Node):
         points = []
         for a, b in zip(waypoints, waypoints[1:]):
             steps = max(1, round(math.dist(a, b) * self.frame.cell_m))
-            points += [(a[0] + (b[0] - a[0]) * i / steps, a[1] + (b[1] - a[1]) * i / steps) for i in range(steps)]
+            points += [
+                (a[0] + (b[0] - a[0]) * i / steps, a[1] + (b[1] - a[1]) * i / steps) for i in range(steps)
+            ]
         points.append(waypoints[-1])
         stamp = self.get_clock().now().to_msg()
-        flight = Path(poses=[stamped(pose_at(*self.xy(p), self.ground_z((round(p[0]), round(p[1])))), stamp) for p in points])
+        flight = Path(
+            poses=[
+                stamped(pose_at(*self.xy(p), self.ground_z((round(p[0]), round(p[1])))), stamp)
+                for p in points
+            ]
+        )
         # The helicopter takes off from where it really stands (beside the rover on the first flight).
         flight.poses[0].pose.position.x, flight.poses[0].pose.position.y = self.helicopter_xy
         self.helicopter_xy = self.xy(waypoints[-1])
         flight.header.frame_id, flight.header.stamp = MAP_FRAME, stamp
         self.flight_pub.publish(flight)
-        self.get_logger().info(f"flight {len(self.mission.result.flights)}: {waypoints[0]} -> {waypoints[1]} -> {waypoints[2]}")
+        self.get_logger().info(
+            f"flight {len(self.mission.result.flights)}: {waypoints[0]} -> {waypoints[1]} -> {waypoints[2]}"
+        )
 
     def publish_maps(self) -> None:
-        """The belief as two maps: driving cost in grey with hazards in red, and a blue tint for ground not yet seen up close."""
+        """The belief as two maps: driving cost in grey with hazards in red, and a blue tint for ground not
+        yet seen up close."""
         if self.started and (self.holding or not self.map_changed):
             return  # a scan is shown once the helicopter has landed
         self.map_changed = False
         belief = self.mission.belief
-        # Square root: most ground is cheap, and this spreads the small differences there over more shades of grey.
+        # Square root: most ground is cheap, and this spreads the small differences there over more shades of
+        # grey.
         cost = 100 * np.sqrt(np.clip((belief.cost - 1) / (BLACK_AT_COST - 1), 0, 1))
         cost[~np.isfinite(belief.cost)] = HAZARD
         # Heights only stack the layers in RViz's top-down view: cost, unseen tint, then routes and robots.
         self.publish_grid(self.cost_pub, cost, 0.0)
-        self.publish_grid(self.unseen_pub, UNSEEN * (belief.uncertainty > 0), LAYER_M)
+        self.publish_grid(self.unseen_pub, UNSEEN * ~belief.known, LAYER_M)
 
     def publish_grid(self, publisher, grid: np.ndarray, height: float) -> None:
         rows, cols = grid.shape
@@ -309,7 +405,11 @@ class MissionNode(Node):
         centre.transform.translation.x, centre.transform.translation.y = (x0 + x1) / 2, (y0 + y1) / 2
         centre.transform.rotation.w = 1.0
         self.static_tf.sendTransform(centre)
-        text = Marker(type=Marker.TEXT_VIEW_FACING, text=label, pose=pose_at((x0 + x1) / 2, max(y0, y1) + LABEL_NORTH_M, 5 * LAYER_M))
+        text = Marker(
+            type=Marker.TEXT_VIEW_FACING,
+            text=label,
+            pose=pose_at((x0 + x1) / 2, max(y0, y1) + LABEL_NORTH_M, 5 * LAYER_M),
+        )
         text.header.frame_id = MAP_FRAME
         text.scale.z = LABEL_HEIGHT_M
         text.color.r = text.color.g = text.color.b = text.color.a = 1.0
@@ -317,7 +417,9 @@ class MissionNode(Node):
 
     def publish_ends(self) -> None:
         markers = MarkerArray()
-        for i, (cell, rgb) in enumerate(((self.mission.cell, (0.1, 0.4, 1.0)), (self.mission.goal, (0.1, 0.9, 0.2)))):
+        for i, (cell, rgb) in enumerate(
+            ((self.mission.cell, (0.1, 0.4, 1.0)), (self.mission.goal, (0.1, 0.9, 0.2)))
+        ):
             marker = Marker(id=i, type=Marker.CYLINDER, pose=pose_at(*self.xy(cell), 3 * LAYER_M))
             marker.header.frame_id = MAP_FRAME
             marker.scale.x = marker.scale.y = 3.0

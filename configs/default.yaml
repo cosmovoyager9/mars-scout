@@ -3,9 +3,7 @@ seed: 42
 patch: landing           # which entry of `patches` (at the bottom) fills in the terrain file and prior noise
 
 terrain:
-  source: dem            # dem | synthetic
   cell_m: 1.0            # grid cell size (m)
-  synthetic_size: 200    # cells per side, only for source: synthetic
 
 traversability:
   max_slope_deg: 30.0    # NASA Perseverance components page: drivers avoid > 30 deg tilt
@@ -19,13 +17,13 @@ footprint:               # the rover's size, for keeping its body off hazards (t
   turning_radius_m: 1.9  # measured on NASA's 3D model: reach of the front wheels' outer corners from the rover's centre
   soft_cost: 1.0         # our assumption: extra cost right at the no-go edge, falling to 0 at the turning radius
                          # (1 = as much as ground at the slope limit adds)
-  tracking_margin_m: 0.40  # measured: both zones are pushed out by how far the Gazebo rover strayed from its line.
-                         # Largest distance from the leg it was sent along in two recorded runs at 10x speed
-                         # (0.24 m on the gentle demo stretch, 0.37 m on the pair-15 stretch), rounded up to 0.05 m
+  safety_margin_m: 0.40  # our choice: both zones are pushed out by this much, because a rover does not hold its line
+                         # exactly. For scale: in recorded Gazebo runs at 10x speed the rover was up to 0.37 m from
+                         # the leg it was driving, and up to 0.87 m from a new leg right after a change of plan
+                         # (docs/ROS.md)
 
 prior:
   source: ctx            # ctx: the real CTX DEM of the patch | simulated: made from the truth (robustness check)
-  uncertainty_mode: terrain_aware   # terrain_aware | uniform
   # simulated prior only; its smooth-noise size and width are set per patch, see `patches`
   block_m: 20.0          # CTX DEM post spacing
   smooth_m: 105.0        # CTX's real resolution (Kirk et al. 2020, Table 1); applied as a boxcar over whole blocks
@@ -36,19 +34,15 @@ mission:
   goal_m: [300.0, 1600.0]
   sensor_radius_m: 15.0      # our assumption for the rover's own cameras
   mast_height_m: 2.0         # NASA, Perseverance science instruments, Mastcam-Z: "Mounted on the rover mast at the eye
-                             # level of a 6 1/2-foot-tall person (2 meters tall)"; ground hidden from there is not seen
+                             # level of a 6 1/2-foot-tall person (2 meters tall)"
+  line_of_sight: true        # ground hidden from the mast camera is not seen (false: a sensitivity variant)
+  hidden_cost: 0.0           # least planning cost of ground in range that the mast camera could not see; 0: it keeps
+                             # the orbital estimate. 3.0 (the costliest drivable ground) is a sensitivity variant
   shortcut_reach_m: 30.0     # our assumption: how far along its route the rover looks for a straight line to drive
-  hidden_cost: 3.0           # our assumption: least planning cost of ground in range that the mast camera could not see
-                             # (3 = ground at the slope and the roughness limit at once, the costliest drivable ground).
-                             # Finite and above flat ground, as Abcouwer et al. 2020 (arXiv:2011.06022) describe for
-                             # ground Perseverance has not imaged; they give no value
   max_steps: 5000            # one step = one cell's length (1 m) of driving
-  unseen_cost: prior         # prior: plan on the prior's cost as it is | bias_corrected: add the mean (true - prior)
-                             # cost of the cells seen so far to all unseen cells
-  bias_tolerance: 0.01       # bias_corrected: re-estimate when the correction has drifted by this much (cost units)
-  planner: dstar_lite        # dstar_lite | astar (same routes; dstar_lite reuses its earlier search)
-  replan_cost_rise: -.inf    # -.inf: replan at every step. A number: replan only when the route ahead got that
-                             # much costlier than planned (1 = one metre of flat ground) or is blocked
+  map_correction: uncorrected  # uncorrected: plan on the orbital map's cost as it is | corrected: add the mean
+                             # (true - orbital) cost of the cells checked so far to all unseen cells
+  correction_every_m: 50.0   # our assumption (corrected): re-estimate after every flight and every 50 m of driving
 
 helicopter:
   max_flight_s: 90.0           # NASA Ingenuity tech specs: energy for one 90-second flight per Martian day
@@ -62,11 +56,11 @@ helicopter:
   scan_radius_m: 10.0          # our assumption: half-width of the ground strip the downward camera reveals in flight
 
 scouting:
-  strategy: none             # none | fixed_lookahead | uncertainty_driven
+  strategy: none             # none | fixed_lookahead | most_unseen
   lookahead_m: 150.0         # our assumption (fixed_lookahead): how far ahead of the rover, along its plan, to look
   candidate_spacing_m: 10.0  # spacing of the plan points considered as flight targets
 
-benchmark:                   # rules fixed in docs/REPORT_NOTES.md before any run
+benchmark:                   # rules: docs/ANALYSIS_PLAN.md
   pairs_seed: 2026
   pairs: 50                  # start/goal pairs per patch, the same for every strategy and planner
   sensitivity_pairs: 15      # the first 15 of them
@@ -74,8 +68,8 @@ benchmark:                   # rules fixed in docs/REPORT_NOTES.md before any ru
   max_distance_m: 1500.0
   clear_radius_m: 5.0        # our assumption: no true hazard this close to a start or goal
   exclude_boxes: []          # [row0, row1, col0, col1] areas where no start or goal may lie; set per patch
-  strategies: [none, fixed_lookahead, uncertainty_driven]
-  unseen_costs: [prior, bias_corrected]
+  strategies: [none, fixed_lookahead, most_unseen]
+  map_corrections: [uncorrected, corrected]
 
 # Per-patch settings, merged into the sections above. The simulated prior's smooth noise is measured
 # from the real CTX DEM minus HiRISE smoothed over 100 m on each patch (python scripts/ctx_error.py):

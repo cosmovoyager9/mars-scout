@@ -71,8 +71,11 @@ def hazard_mask(
     return (slope > max_slope_deg) | (roughness > max_roughness_m) | (step > max_step_m)
 
 
-def limit_ratio(terrain: Terrain, max_slope_deg: float, max_roughness_m: float, max_step_m: float, window_cells: int = 3) -> np.ndarray:
-    """How close each cell is to a hazard limit: the largest of slope, roughness and step over its limit (> 1 = hazard)."""
+def limit_ratio(
+    terrain: Terrain, max_slope_deg: float, max_roughness_m: float, max_step_m: float, window_cells: int = 3
+) -> np.ndarray:
+    """How close each cell is to a hazard limit: the largest of slope, roughness and step over its limit (> 1
+    = hazard)."""
     slope = slope_deg(terrain.height, terrain.cell_m) / max_slope_deg
     roughness = roughness_m(terrain.height, window_cells) / max_roughness_m
     return np.maximum(np.maximum(slope, roughness), step_height_m(terrain.height) / max_step_m)
@@ -113,16 +116,22 @@ def clearance_m(hazard: np.ndarray, cell_m: float) -> np.ndarray:
     return np.maximum(distance_transform_edt(~hazard) * cell_m - cell_m / 2, 0.0)
 
 
-def inflation(hazard: np.ndarray, cell_m: float, half_width_m: float, turning_radius_m: float, soft_cost: float,
-              tracking_margin_m: float = 0.0) -> np.ndarray:  # fmt: skip
+def inflation(
+    hazard: np.ndarray,
+    cell_m: float,
+    half_width_m: float,
+    turning_radius_m: float,
+    soft_cost: float,
+    safety_margin_m: float = 0.0,
+) -> np.ndarray:
     """Extra cost that keeps the rover's body off hazards, in the two zones usual for robot cost maps.
 
     No-go (inf): a hazard closer than the rover's half-width would be under its wheels.
     Soft: from there out to the turning radius (the reach of its corners when it turns) the
     extra cost falls evenly from `soft_cost` to 0, so routes keep their distance when it is cheap to.
-    Both zones are pushed out by the tracking margin: a rover does not hold its line exactly.
+    Both zones are pushed out by a safety margin: a rover does not hold its line exactly.
     """
-    clear = clearance_m(hazard, cell_m) - tracking_margin_m
+    clear = clearance_m(hazard, cell_m) - safety_margin_m
     extra = soft_cost * np.clip((turning_radius_m - clear) / (turning_radius_m - half_width_m), 0.0, 1.0)
     extra[clear < half_width_m] = np.inf
     return extra

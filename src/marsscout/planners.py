@@ -1,10 +1,9 @@
 """Grid path planning on a cost map (8-connected moves; inf cost = impassable).
 
-Two planners with the same interface (`update(changed)`, `plan(start)`) and the same
-cheapest-path answer:
-  - AStar searches from scratch on every call.
-  - DStarLite (Koenig & Likhachev, 2002) keeps each cell's cost-to-goal between calls and
-    repairs only what the changed cells affect, so replanning while driving is much cheaper.
+  - `astar` searches from scratch: used for the reference route on the true map, and to check D* Lite.
+  - `DStarLite` (Koenig & Likhachev, 2002) is the rover's planner. It keeps each cell's cost-to-goal
+    between calls and repairs only what changed cells affect, so replanning at every step is cheap.
+    It finds routes of the same cost as A*.
 
 The search loops are compiled with numba: in plain Python one plan across a 2 km, 1 m grid
 took 42-70 s, far too slow for replanning.
@@ -105,11 +104,14 @@ def line_cost(cost: np.ndarray, r0: float, c0: float, r1: float, c1: float) -> f
     length = math.hypot(r1 - r0, c1 - c0)
     if length == 0.0:
         return 0.0
-    # Walk from cell border to cell border; borders lie halfway between cell centres. t runs from 0 to 1 along the line.
+    # Walk from cell border to cell border; borders lie halfway between cell centres. t runs from 0 to 1 along
+    # the line.
     row, col = int(math.floor(r0 + 0.5)), int(math.floor(c0 + 0.5))
     d_row, d_col = r1 - r0, c1 - c0
     step_row, step_col = (1 if d_row > 0 else -1), (1 if d_col > 0 else -1)
-    next_row = (row + 0.5 * step_row - r0) / d_row if d_row != 0.0 else np.inf  # t at which the line leaves this row of cells
+    next_row = (
+        (row + 0.5 * step_row - r0) / d_row if d_row != 0.0 else np.inf
+    )  # t at which the line leaves this row of cells
     next_col = (col + 0.5 * step_col - c0) / d_col if d_col != 0.0 else np.inf
     per_row = abs(1.0 / d_row) if d_row != 0.0 else np.inf
     per_col = abs(1.0 / d_col) if d_col != 0.0 else np.inf
@@ -142,7 +144,8 @@ def track_cost(cost: np.ndarray, track: np.ndarray) -> float:
 @njit(cache=True)
 def shortcut(cost: np.ndarray, row: float, col: float, route: np.ndarray, reach: int) -> int:
     """Index of the furthest route cell, at most `reach` cells along, that can be driven to in a straight line
-    from (row, col) at no more cost than by following the route there. 0 only if even the next cell is blocked from here.
+    from (row, col) at no more cost than by following the route there. 0 only if even the next cell is
+    blocked from here.
 
     `route` starts with the cell the point lies in.
     """
@@ -162,7 +165,8 @@ def shortcut(cost: np.ndarray, row: float, col: float, route: np.ndarray, reach:
 
 
 def smooth(cost: np.ndarray, path: list[Cell], reach: int) -> np.ndarray:
-    """The route as straight legs between as few of its cells as `shortcut` allows: points [row, col], first and last kept."""
+    """The route as straight legs between as few of its cells as `shortcut` allows: points [row, col], first
+    and last kept."""
     route = np.array(path, dtype=np.int64).reshape(-1, 2)
     points, i = [route[0]], 0
     while i < len(route) - 1:
@@ -171,26 +175,19 @@ def smooth(cost: np.ndarray, path: list[Cell], reach: int) -> np.ndarray:
     return np.array(points, dtype=float)
 
 
-class AStar:
-    def __init__(self, cost: np.ndarray, goal: Cell) -> None:
-        self.cost, self.goal = cost, goal
-
-    def update(self, changed: np.ndarray) -> None:
-        """Nothing to remember: every plan reads the whole cost map again."""
-
-    def plan(self, start: Cell) -> list[Cell]:
-        return astar(self.cost, start, self.goal)
-
-
 @njit(cache=True)
-def dstar_key(g: np.ndarray, rhs: np.ndarray, cell: int, start: int, km: float, cols: int) -> tuple[float, float]:
+def dstar_key(
+    g: np.ndarray, rhs: np.ndarray, cell: int, start: int, km: float, cols: int
+) -> tuple[float, float]:
     """Queue priority: the cheapest route from start through this cell (estimated), then its cost-to-goal."""
     to_goal = min(g[cell], rhs[cell])
     return to_goal + octile_distance(cell // cols, cell % cols, start // cols, start % cols) + km, to_goal
 
 
 @njit(cache=True)
-def heap_sink(keys: np.ndarray, cells: np.ndarray, size: int, hole: int, k1: float, k2: float, cell: int) -> None:
+def heap_sink(
+    keys: np.ndarray, cells: np.ndarray, size: int, hole: int, k1: float, k2: float, cell: int
+) -> None:
     """Put an entry into the hole, first moving smaller children up so the smallest key stays on top."""
     while True:
         child = 2 * hole + 1
@@ -264,7 +261,9 @@ def dstar_look_ahead(cost: np.ndarray, g: np.ndarray, cell: int) -> float:
 
 
 @njit(cache=True)
-def dstar_cells_changed(cost, g, rhs, queued, keys, cells, count, changed: np.ndarray, start: int, goal: int, km: float) -> None:
+def dstar_cells_changed(
+    cost, g, rhs, queued, keys, cells, count, changed: np.ndarray, start: int, goal: int, km: float
+) -> None:
     """A cell's cost changes the moves to all 8 neighbours, so re-examine the cell and its neighbours."""
     rows, cols = cost.shape
     for changed_cell in changed:
@@ -287,14 +286,17 @@ def dstar_repair(cost, g, rhs, queued, keys, cells, count, start: int, goal: int
             heap_pop(keys, cells, count)  # stale entry
             continue
         # Stop once nothing queued can still matter to the start. The margin covers rounding: on ground
-        # where cost equals the heuristic, a cell that matters can have a key one rounding error above the start's.
+        # where cost equals the heuristic, a cell that matters can have a key one rounding error above the
+        # start's.
         if k1 > dstar_key(g, rhs, start, start, km, cols)[0] + KEY_MARGIN and rhs[start] == g[start]:
             break
         heap_pop(keys, cells, count)
         queued[cell, 0] = np.inf
         row, col = cell // cols, cell % cols
         if (k1, k2) < dstar_key(g, rhs, cell, start, km, cols):
-            dstar_requeue(g, rhs, queued, keys, cells, count, cell, start, km, cols)  # queued before the rover moved; key is outdated
+            dstar_requeue(
+                g, rhs, queued, keys, cells, count, cell, start, km, cols
+            )  # queued before the rover moved; key is outdated
         elif g[cell] > rhs[cell]:
             # The cell got cheaper: accept the value and offer it to the neighbours.
             g[cell] = rhs[cell]
@@ -383,6 +385,3 @@ class DStarLite:
         if not route.size:
             raise RuntimeError("D* Lite: the stored costs-to-goal do not lead to the goal")
         return [divmod(int(index), self.cols) for index in route]
-
-
-PLANNERS = {"astar": AStar, "dstar_lite": DStarLite}

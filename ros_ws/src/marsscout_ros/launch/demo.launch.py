@@ -29,9 +29,11 @@ DEMO = {
 def generate_launch_description():
     mission = PythonLaunchDescriptionSource(str(Path(__file__).resolve().parent / "mission.launch.py"))
     passed_on = {name: LaunchConfiguration(name) for name in ("strategy", "window", "rviz")}
-    return LaunchDescription([
-        DeclareLaunchArgument("strategy", default_value="uncertainty_driven"),
-        DeclareLaunchArgument("window", default_value="true"),
-        DeclareLaunchArgument("rviz", default_value="true"),
-        IncludeLaunchDescription(mission, launch_arguments={**DEMO, **passed_on}.items()),
-    ])  # fmt: skip
+    return LaunchDescription(
+        [
+            DeclareLaunchArgument("strategy", default_value="most_unseen"),
+            DeclareLaunchArgument("window", default_value="true"),
+            DeclareLaunchArgument("rviz", default_value="true"),
+            IncludeLaunchDescription(mission, launch_arguments={**DEMO, **passed_on}.items()),
+        ]
+    )

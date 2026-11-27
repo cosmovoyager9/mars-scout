@@ -27,7 +27,9 @@ def test_every_wheel_rolls_along_its_own_path() -> None:
 def test_turning_on_the_spot_never_steers_past_a_quarter_turn() -> None:
     steer, spin = wheel_commands(0.0, 0.02, WHEELS, RADIUS)
     assert (np.abs(steer) <= np.pi / 2).all()
-    assert (spin[[1, 3, 5]] > 0).all() and (spin[[0, 2, 4]] < 0).all()  # right side forwards, left side backwards
+    assert (spin[[1, 3, 5]] > 0).all() and (
+        spin[[0, 2, 4]] < 0
+    ).all()  # right side forwards, left side backwards
     assert np.allclose(np.abs(spin) * RADIUS, 0.02 * np.hypot(*WHEELS.T))
 
 

@@ -74,7 +74,7 @@ Found by test on Gazebo Sim 8.15.0; each one otherwise breaks the world or shift
 - Motors: a speed command per wheel and an angle command per steering joint (Gazebo's own joint controllers), torque limit 300 N m (assumption). `marsscout.drive.wheel_commands` turns "forward speed + turn rate" into the ten commands: every wheel points and rolls along its own path, so the rover can drive arcs and turn on the spot.
 - **Differential.** On the real rover a bar ties the two rockers together so the body pitches by the mean of their angles. Gazebo Harmonic's physics engine rejects the SDF `<mimic>` constraint that would express this, so `gazebo/systems/rocker_differential.py`, a small Gazebo plugin in Python, applies a stiff spring and damper to the sum of the two rocker angles (500,000 N m/rad and 20,000 N m s/rad, our assumption, chosen by test). It needs `gazebo/systems` on `PYTHONPATH` and Gazebo's Python modules (in `ros-jazzy-gz-math-vendor` 0.0.11 or newer; older versions lack `gz.math7`).
 
-Checked on 2026-11-28 with the PGS solver and the calibrated mass height (`results/gazebo/check_rover_*.txt`; first checked 2026-11-26). Speeds are commanded at NASA's top speed, 0.0422 m/s (152 m/h), timed over 30 simulated seconds:
+Checked on 2026-11-27 with the PGS solver and the calibrated mass height (`results/gazebo/check_rover_*.txt`; first checked 2026-11-26). Speeds are commanded at NASA's top speed, 0.0422 m/s (152 m/h), timed over 30 simulated seconds:
 
 | | flat ground | landing patch | rough patch (11.8° slope) |
 |---|---|---|---|
@@ -86,7 +86,7 @@ Checked on 2026-11-28 with the PGS solver and the calibrated mass height (`resul
 
 With the left front wheel on a 0.15 m bump the rockers settle at −2.64° and +2.72° and the body pitches by 2.64°: the two sides flex in opposite directions, as with the real differential. The wheel gap on the slope is partly geometry (the contact point of a wheel on a slope is not straight below its axle).
 
-**Tilt (2026-11-28, `python scripts/check_rover_tilt.py` → `results/gazebo/check_rover_tilt.txt`).** The rover stands with braked wheels while gravity is turned by the tilt angle, which loads it like a tilted plane. Once on plain ground, and once against a low rail on the downhill side, where it cannot slide and only tipping is left:
+**Tilt (2026-11-27, `python scripts/check_rover.py --tilt` → `results/gazebo/check_rover_tilt.txt`).** The rover stands with braked wheels while gravity is turned by the tilt angle, which loads it like a tilted plane. Once on plain ground, and once against a low rail on the downhill side, where it cannot slide and only tipping is left:
 
 | Downhill direction | Plain ground: stays put up to | Against a rail: stays put up to | Then tips at |
 |---|---|---|---|
@@ -100,7 +100,7 @@ On plain ground the rover starts to move at about 40°, below the 45° that fric
 
 **The contact solver matters.** With the physics engine's default solver (DART's Dantzig) the standing rover slid at 29° nose down and 35° sideways, with its suspension unnaturally level; raising friction or motor torque changed nothing, a plain box held to 45°, and the rover with all joints welded held 40°. With the engine's other solver (PGS) it holds, and the bogies swing by 1.8° as the load shifts. All worlds therefore use PGS (`scripts/gz_tools.py`, `PHYSICS`); no friction or torque value was changed.
 
-Driving re-checked with this solver and mass height (same table as above, `results/gazebo/check_rover_*.txt`, 2026-11-28): straight 0.0422 / 0.0424 / 0.0419 m/s on flat ground / landing / rough for 0.0422 commanded; turn on the spot 0.02743 / 0.02897 / 0.02444 rad/s for 0.02652 commanded, i.e. 3 % and 9 % fast and 8 % slow. The command assumes each wheel touches the ground on its centre line; the wheels are 0.33 m wide, 15 % of their distance from the rover's middle, so where along its width a wheel actually bears changes the turn. Not examined further.
+Driving re-checked with this solver and mass height (same table as above, `results/gazebo/check_rover_*.txt`, 2026-11-27): straight 0.0422 / 0.0424 / 0.0419 m/s on flat ground / landing / rough for 0.0422 commanded; turn on the spot 0.02743 / 0.02897 / 0.02444 rad/s for 0.02652 commanded, i.e. 3 % and 9 % fast and 8 % slow. The command assumes each wheel touches the ground on its centre line; the wheels are 0.33 m wide, 15 % of their distance from the rover's middle, so where along its width a wheel actually bears changes the turn. Not examined further.
 
 The wheel bottoms' gaps on sloping ground (7–25 mm on the rough patch at rest) are what a rigid cylinder gives: on the 11–14° slopes under the wheels the axle stands 5–8 mm higher over the ground straight below it than on flat ground, and a 0.33 m wide wheel on a cross slope rests on its uphill edge (up to 38 mm at 13°), while the check measures the ground at one point under the axle.
 

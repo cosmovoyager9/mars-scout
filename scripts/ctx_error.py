@@ -14,9 +14,8 @@ import tempfile
 from pathlib import Path
 
 import numpy as np
-from scipy.ndimage import uniform_filter
-
 from dem_io import read_dem, slope_deg
+from scipy.ndimage import uniform_filter
 
 CTX = "data/raw/ctx/ctx_on_hirise_grid_20m.tif"
 WINDOWS = {"landing": (4589825, 1094025, 4591825, 1092025), "rough": (4581325, 1096525, 4583325, 1094525)}
@@ -42,17 +41,31 @@ def ctx_and_hirise_blocks(name: str) -> tuple[np.ndarray, np.ndarray]:
 
 def describe_error(label: str, error: np.ndarray) -> None:
     offset = error.mean()
-    print(f"  against {label}: mean offset {offset:+.2f} m, RMS error with the offset {np.sqrt(np.mean(error**2)):.2f} m")
+    print(
+        f"  against {label}: mean offset {offset:+.2f} m, RMS error with the offset "
+        f"{np.sqrt(np.mean(error**2)):.2f} m"
+    )
     error = error - offset  # a uniform shift changes no slope, so it is not part of the prior's noise
-    print(f"    offset removed: spread (std) {error.std():.2f} m, "
-          f"1st/99th percentile {np.percentile(error, 1):+.1f}/{np.percentile(error, 99):+.1f} m")
+    print(
+        f"    offset removed: spread (std) {error.std():.2f} m, "
+        f"1st/99th percentile {np.percentile(error, 1):+.1f}/{np.percentile(error, 99):+.1f} m"
+    )
     for lag in LAGS_CELLS:
-        diffs = np.concatenate([(error[lag:] - error[:-lag]).ravel(), (error[:, lag:] - error[:, :-lag]).ravel()])
+        diffs = np.concatenate(
+            [(error[lag:] - error[:-lag]).ravel(), (error[:, lag:] - error[:, :-lag]).ravel()]
+        )
         correlation = 1 - 0.5 * np.mean(diffs**2) / error.var()
-        print(f"    {20 * lag:4d} m apart: RMS difference {np.sqrt(np.mean(diffs**2)):.2f} m, correlation {correlation:.2f}")
+        print(
+            f"    {20 * lag:4d} m apart: RMS difference {np.sqrt(np.mean(diffs**2)):.2f} m, correlation "
+            f"{correlation:.2f}"
+        )
         if 20 * lag == 100:
-            # White noise through a Gaussian filter of width w has correlation exp(-d^2 / (4 w^2)) at distance d.
-            print(f"    Gaussian filter width that gives this correlation: {100 / (2 * np.sqrt(-np.log(correlation))):.0f} m")
+            # White noise through a Gaussian filter of width w has correlation exp(-d^2 / (4 w^2)) at distance
+            # d.
+            print(
+                "    Gaussian filter width that gives this correlation: "
+                f"{100 / (2 * np.sqrt(-np.log(correlation))):.0f} m"
+            )
 
 
 def main() -> None:
@@ -66,7 +79,10 @@ def main() -> None:
         describe_error(f"HiRISE smoothed over {20 * SMOOTH_CELLS} m", (ctx - smooth)[inner])
         for label, height in (("CTX", ctx), ("HiRISE blocks", blocks), ("HiRISE smoothed", smooth)):
             slope = slope_deg(height, CELL_X_M, 20.0)
-            print(f"  slope at 20 m, {label}: median {np.median(slope):.1f} deg, p95 {np.percentile(slope, 95):.1f} deg")
+            print(
+                f"  slope at 20 m, {label}: median {np.median(slope):.1f} deg, p95 "
+                f"{np.percentile(slope, 95):.1f} deg"
+            )
 
 
 if __name__ == "__main__":

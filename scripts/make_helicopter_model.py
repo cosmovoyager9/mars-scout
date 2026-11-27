@@ -13,10 +13,9 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
+import nasa_urdf
 import numpy as np
 import yaml
-
-import nasa_urdf
 
 NASA = Path("data/models/m2020-urdf-models/mhs/MHS.urdf")
 MOVING = {"MHS_TopBlades_v16": "rotor_top", "MHS_BottomBlades_v16": "rotor_bottom"}
@@ -43,16 +42,23 @@ def main() -> None:
         else:
             mass = cfg["rotor_mass_kg"]
             inertia = nasa_urdf.box_inertia(mass, part.high - part.low)
-        body += nasa_urdf.link_sdf(part, out, mass, (part.low + part.high) / 2, inertia, "\n      <gravity>false</gravity>")
+        body += nasa_urdf.link_sdf(
+            part, out, mass, (part.low + part.high) / 2, inertia, "\n      <gravity>false</gravity>"
+        )
     for joint in joints:
-        body += nasa_urdf.joint_sdf(joint) + f"""
+        body += (
+            nasa_urdf.joint_sdf(joint)
+            + f"""
     <plugin filename="gz-sim-joint-controller-system" name="gz::sim::systems::JointController">
       <joint_name>{joint["child"]}_joint</joint_name>
     </plugin>"""
+        )
     model = nasa_urdf.write_model(out, "helicopter", body)
     span = parts["rotor_top"].high - parts["rotor_top"].low
-    print(f"{model}: {len(parts)} parts, {sum(len(p.visuals) for p in parts.values())} meshes; "
-          f"{parts['body'].high[2] - feet:.2f} m from feet to body top, rotor span {max(span[:2]):.2f} m")
+    print(
+        f"{model}: {len(parts)} parts, {sum(len(p.visuals) for p in parts.values())} meshes; "
+        f"{parts['body'].high[2] - feet:.2f} m from feet to body top, rotor span {max(span[:2]):.2f} m"
+    )
 
 
 if __name__ == "__main__":

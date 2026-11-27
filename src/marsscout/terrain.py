@@ -1,4 +1,4 @@
-"""Terrain height grids: real DEMs (from scripts/prepare_dem.py) or synthetic test terrain."""
+"""Terrain height grids: real DEMs (from scripts/prepare_dem.py); synthetic terrain for the tests."""
 
 from __future__ import annotations
 
@@ -90,11 +90,5 @@ def load_dem(path: str | Path, cell_m: float = 1.0) -> Terrain:
     return Terrain(height=square, cell_m=cell_m)
 
 
-def from_config(terrain_cfg: dict[str, Any], seed: int) -> Terrain:
-    source = terrain_cfg["source"]
-    if source == "dem":
-        return load_dem(terrain_cfg["dem_file"], cell_m=terrain_cfg["cell_m"])
-    if source == "synthetic":
-        return synthetic(size=terrain_cfg["synthetic_size"], cell_m=terrain_cfg["cell_m"], seed=seed)
-    raise ValueError(f"unknown terrain source {source!r}; use 'dem' or 'synthetic'")
-
+def from_config(terrain_cfg: dict[str, Any]) -> Terrain:
+    return load_dem(terrain_cfg["dem_file"], cell_m=terrain_cfg["cell_m"])

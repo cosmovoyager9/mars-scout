@@ -8,9 +8,9 @@ A rover drives from a start to a goal on a 1.9 × 2.0 km patch of Jezero crater 
 
 ## Truth vs. belief
 - **Truth:** the DEM. Only the simulator sees it.
-- **Belief:** what the team thinks the terrain is, with an uncertainty per cell (0 = seen up close, 1 = no information). The rover always plans on the belief.
+- **Belief:** what the team thinks the terrain is, and which cells it has checked up close. The rover always plans on the belief.
 - **Sensing.** The rover's mast camera, 2 m above the ground (NASA: Mastcam-Z is mounted at 2 m), sees the heights of the cells within its radius (15 m, our assumption) that are in line of sight: ground behind a crest or at the foot of a drop stays unseen. A helicopter scan looks down and sees its whole strip, far ahead. A cell's cost and hazard become known once its own height and all heights within two cells of it have been seen, because slope, roughness and step are computed from those; they are then taken from the truth directly (recomputing them from stitched truth/prior heights would put a fake cliff at the seam). Scouting can only help because belief ≠ truth.
-- **Ground the rover could not check.** Cells within the sensing radius whose cost stays unknown because something hid them count at least 3.0 for planning: finite, but more than known flat ground, which is how Perseverance's navigation software is described to price ground it has not imaged (Abcouwer et al. 2020, arXiv:2011.06022; the value 3.0, the cost of the worst drivable ground, is our assumption). The rover never drives onto such ground: if its next step would put its body over hidden cells, they are blocked until somebody sees them, and it plans again. Both rules are our assumptions, and both can favour scouting, since a scan from above removes hidden ground. On these patches little is hidden: from a 2 m mast 96–100 % of the cells within 15 m are visible on average.
+- **Ground the rover could not check.** Cells within the sensing radius whose cost stays unknown because something hid them keep the orbital estimate for planning, like ground out of range. But the rover never puts its body on such ground: if its next step would, the cells are blocked until somebody sees them, and it plans again. This is our assumption, and it can favour scouting, since a scan from above removes hidden ground. On these patches little is hidden: from a 2 m mast 96–100 % of the cells within 15 m are visible on average. Two sensitivity variants show what the assumption does: line of sight switched off, and hidden ground priced at 3.0 for planning (Perseverance's navigation software is described as giving ground it has not imaged a finite cost above that of flat ground: Abcouwer et al. 2020, arXiv:2011.06022; they give no value).
 
 ### The prior (initial belief)
 The prior is an orbital height map passed through the same traversability function as the truth.
@@ -18,7 +18,7 @@ The prior is an orbital height map passed through the same traversability functi
 - **Main prior: the real CTX DEM** of the patch (20 m cells), shifted by its mean offset to HiRISE (a uniform shift changes no slope) and interpolated to the 1 m grid. It is the map a real mission would have. It is not fully independent of the truth: the HiRISE mosaic was tied to the CTX one.
 - **Robustness check: a simulated prior.** True heights averaged over 20 m blocks and smoothed over about 100 m (CTX's real resolution, Kirk et al. 2020), plus smooth, spatially correlated height error and a small independent error per 20 m block. All noise is at the prior's own resolution: noise per 1 m cell would be read as roughness that orbital data cannot see. The smooth error's size and width are measured per patch from real CTX minus smoothed HiRISE (`scripts/ctx_error.py`: 1.91 m over 73 m on the landing patch, 2.64 m over 74 m on the rough patch); the per-block error (0.02 m) is our assumption. Unlike CTX it can be redrawn with a new seed.
 - Either way the prior cannot see metre-scale roughness, so it believes the ground is cheaper to drive than it is.
-- **Uncertainty:** `terrain_aware` (default: 0.5 on flat prior ground, rising to 1 at the slope limit) or `uniform` (1 everywhere). `terrain_aware` gives the uncertainty-driven strategy a head start; both are compared.
+- **No uncertainty estimate.** A cell is either checked up close or known from the orbital map only. An earlier version gave unseen cells an uncertainty that rose with the orbital map's slope; it did not track where the orbital map is wrong (`RESULTS.md`) and was dropped. A real error model for the orbital map is future work.
 
 Fairness: the prior never depends on start, goal or routes, and every strategy gets the identical prior. Its error rates are measured, not assumed (`scripts/prior_stats.py`).
 
@@ -33,18 +33,16 @@ Hazard cells on the rough patch (`scripts/patch_stats.py`; the landing patch, [l
 
 ![Rough patch: hazard cells](figures/rough_hazards.png)
 
-**The rover is not a point.** The planner's cost map inflates the hazards in two zones, as is usual for robot cost maps: ground closer than 1.35 m to a hazard is no-go (half of the rover's 2.7 m width, NASA), and from there out to 1.9 m (the reach of its front corners when it turns, measured on NASA's 3D model) an extra cost falls evenly from 1 to 0 (the 1 is our assumption). Hazards the belief learns of later are inflated as they are found.
+**The rover is not a point.** The planner's cost map inflates the hazards in two zones, as is usual for robot cost maps: ground closer than 1.35 m to a hazard is no-go (half of the rover's 2.7 m width, NASA), and from there out to 1.9 m (the reach of its front corners when it turns, measured on NASA's 3D model) an extra cost falls evenly from 1 to 0 (the 1 is our assumption). Both zones are pushed out by a further 0.40 m safety margin, because a rover does not hold its line exactly: in recorded Gazebo runs at ten times real speed it was up to 0.37 m from the leg it was driving, and up to 0.87 m from a new leg right after a change of plan (`ROS.md`). The margin is a choice, not a bound on that error. Hazards the belief learns of later are inflated as they are found.
 
 ## Planning
-A* on the belief's cost map, 8-connected; a move costs its length (1 or √2 cells) times the mean cost of the two cells. The octile-distance heuristic never overestimates because every cell costs at least 1, so A* finds the cheapest path on the belief. On the full 1 m grid one 1.4 km plan takes 1–2 s.
-
-**D\* Lite** (Koenig & Likhachev, 2002; the default) gives the same cheapest paths but keeps every cell's cost-to-goal between plans. It searches from the goal towards the rover, and when sensing changes some cells it repairs only the values those cells affect. A replan then takes milliseconds instead of a new full search.
+**D\* Lite** (Koenig & Likhachev, 2002) on the belief's cost map, 8-connected; a move costs its length (1 or √2 cells) times the mean cost of the two cells. It keeps every cell's cost-to-goal between plans: it searches from the goal towards the rover, and when sensing changes some cells it repairs only the values those cells affect, so the rover can replan at every step. Its routes cost the same as those of a plain A* search (a test checks this); A* itself is used once per start/goal pair, for the reference route on the true map.
 
 **Straight legs.** A grid route can only turn in steps of 45°, so it zigzags where a rover would drive straight. The rover therefore aims at the furthest cell of its route, up to 30 m ahead (our assumption), that it can reach in a straight line crossing no no-go cell and costing no more than the route up to there, drives 1 m towards it and plans again. Route cost is priced exactly along such lines: for every cell crossed, the length inside it times its cost.
 
-**Replanning.** By default the rover replans after every sensing update; with D* Lite that costs milliseconds. `replan_cost_rise` can instead make it replan only when its remaining route is blocked or has become costlier than believed at planning time by more than that amount (1 = one metre of flat, smooth ground); A* needs this to stay usable. If no route is left, the rover stops instead of driving into a hazard it knows about.
+**Map correction.** The orbital map cannot see metre-scale roughness, so it believes the ground is cheaper than it is, and a planner that takes it at its word prefers ground nobody has looked at over ground it knows. With map correction the mean of (true cost − orbital cost) over the drivable cells checked so far is added to every unseen cell. The estimate is renewed after every flight and every 50 m of driving (our assumption); the planner then starts afresh, because every unseen cell changed. The benchmark runs every mission with and without it. It was added after two hand-picked demo routes had shown scouting making things worse without it, before any benchmark run.
 
-**Cost of unseen ground.** Two options, both reported in the benchmark. `prior`: unseen cells keep the prior's cost. `bias_corrected`: the mean of (true cost − prior cost) over the drivable cells seen so far is added to every unseen cell, so that seen and unseen ground are compared fairly; without it the optimistic prior makes unseen ground look cheaper than anything the robots have looked at. This option was added after two demo routes showed scouting making routes costlier with the plain prior, before the benchmark was run. The correction is re-applied whenever it drifts by more than 0.01, and uses only what the robots observed.
+If no route is left on the belief, the rover stops instead of driving into a hazard it knows of. If a hazard turns up so close that the rover's own place becomes no-go, it backs out along its track.
 
 ## Helicopter
 Kinematic: a flight is a chain of straight legs at constant speed plus a fixed take-off and landing time. The battery is counted in seconds of flight (90 s when full) and a flight may cover at most 300 m; both are NASA's design figures for Ingenuity. The battery refills while the rover drives, one full charge per 200 rover steps, standing in for "one flight per Martian day". Speed (5 m/s), take-off and landing time (20 s) and the recharge rate are our assumptions.
@@ -90,7 +88,7 @@ The ROS 2 + Gazebo layer (`ROS.md`) imports this library and never re-implements
 ## Scouting strategies
 - **none:** the rover relies on its own cameras.
 - **fixed_lookahead:** fly to the point 150 m ahead of the rover on its plan (our assumption).
-- **uncertainty_driven:** fly to the plan point whose flight passes over the most uncertain part of the plan.
+- **most_unseen:** fly to the plan point whose flight passes over the most unseen cells of the plan.
 
 Rules shared by both, so that only the choice of target differs:
 - The helicopter flies whenever its battery is full. A flight is a straight leg to the target, scanning underneath, then a leg to the nearest known pad.
@@ -99,19 +97,19 @@ Rules shared by both, so that only the choice of target differs:
 - After a flight the rover replans at once.
 
 ## Benchmark
-Every strategy and both planning options run on the same 50 start/goal pairs per patch (15 for sensitivity runs), drawn once with a fixed seed by rules fixed in advance (both ends at least 5 m from any true hazard, 1–1.5 km apart, connected by a hazard-free route on the true map, and outside the possible artefact strip on the rough patch) and kept in `configs/pairs/`, so that every later run uses the same ones. `scripts/run_benchmark.py` runs the missions one at a time, writes one CSV row and the driven route per mission, and skips missions already done when restarted.
+Every strategy runs, with and without map correction, on the same 50 start/goal pairs per patch (15 for sensitivity runs), drawn once with a fixed seed by rules fixed in advance (both ends at least 5 m from any true hazard, 1–1.5 km apart, connected by a hazard-free route on the true map, and outside the possible artefact strip on the rough patch) and kept in `configs/pairs/`, so that every later run uses the same ones. `scripts/run_benchmark.py` runs the missions one at a time, writes one CSV row and the driven route per mission, and skips missions already done when restarted.
 
 ## Metrics
 Scored on the truth for every mission (`metrics.py`), definitions fixed before any benchmark run:
-- **Wasted cost** (leading metric): cost of the driven route divided by the cost of the best route on the true map between the same two points, minus 1. **Wasted length**: the same for metres.
-- **Risk exposure:** metres driven on ground above two-thirds of a hazard limit (slope, roughness or step) that is not a hazard; one-half and five-sixths as sensitivity.
-- **Hazard entries:** steps that end with a true hazard under the rover's body (within its 1.35 m half-width); also counted with a hazard under its centre only.
+- **Wasted cost** (leading metric): cost of the driven route divided by the cost of the reference route between the same two points, minus 1. Both are priced on the true terrain cost alone, without the planner's soft zone. The reference route is what a rover knowing the true map would drive, planned and straightened by the same rules. **Wasted length**: the same for metres.
+- **Risk exposure:** metres driven on ground above two-thirds of a hazard limit (slope, roughness or step) that is not a hazard.
+- **Hazard entries:** steps that end with a true hazard closer than 1.35 m to the rover's centre, i.e. under a disc of its half-width. The disc is smaller than the rover: its corners reach 1.9 m.
 - **Mission failure:** the rover did not reach the goal. Reported separately.
 - Also recorded: flights and metres flown, steps, replans, whether the route entered an excluded area.
 
-Strategies are compared on the same start/goal pairs: the mean paired difference in route cost, as a percentage of the best route's cost, with a 95 % bootstrap confidence interval (`scripts/summarize_benchmark.py`, figures by `scripts/plot_benchmark.py`).
+Strategies are compared on the same start/goal pairs: the mean paired difference in route cost, as a percentage of the reference route's cost, with a 95 % bootstrap confidence interval (`scripts/summarize_benchmark.py`, figures by `scripts/plot_benchmark.py`).
 
-**Sensitivity runs** change one setting at a time (`configs/sensitivity.yaml`: roughness limit, landing slope, pad radius, scan width, starting uncertainty, simulated prior with three seeds, its block noise) on the rough patch and the first 15 pairs (`scripts/run_sensitivity.sh`). The pairs are always drawn with the baseline settings. They are reported separately from the main benchmark.
+**Sensitivity runs** change one setting at a time (`configs/sensitivity.yaml`: roughness limit, landing slope, pad radius, scan width, line of sight, the price of hidden ground, simulated prior with three seeds, its block noise) on the rough patch and the first 15 pairs (`scripts/run_sensitivity.sh`). The pairs are always drawn with the baseline settings. They are reported separately from the main benchmark.
 
 ## Simplifications
 
@@ -122,8 +120,8 @@ Deliberate, and to be kept in mind when reading the results:
 - **A flight takes no rover time and costs nothing.** The benefit of scouting is measured in route cost only; flight time and energy are limits on the helicopter, not part of the score.
 - **Kinematic helicopter**, with its battery counted in seconds of flight and refilled per metre the rover drives (standing in for one flight per Martian day). It lands only on ground already seen up close, so every landing is safe by construction.
 - **Mission time in simulation steps** (metres driven), not sols.
-- **Assumed numbers:** roughness limit 0.10 m, sensing radius 15 m, helicopter speed, landing slope, pad radius and scan width, cost of hidden ground, soft-zone cost, shortcut reach. Each is marked in `configs/default.yaml`; the roughness limit, the helicopter numbers and the sensing radius are varied in the sensitivity runs and in Experiment 2.
-- **Starting uncertainty** follows the orbital map's slope (`terrain_aware`), which gives the uncertainty-driven strategy a head start; `uniform` is compared in the sensitivity runs.
+- **Assumed numbers:** roughness limit, sensing radius 15 m, helicopter speed, landing slope, pad radius and scan width, soft-zone cost, safety margin, shortcut reach, the 50 m between map corrections. Each is marked in `configs/default.yaml`; the roughness limit, the helicopter numbers and the sensing radius are varied in the sensitivity runs and in Experiment 2.
+- **The statistics treat the 50 routes of a patch as independent.** They cross the same 2 km of ground and overlap, so the confidence intervals are probably too narrow.
 - **Hazards come from slope, roughness and step limits on a 1 m map**, not from wheel–soil physics. Rocks smaller than a cell don't exist.
-- **The rover's body is a disc** of its half-width for hazards; its length and heading are not modelled in the core library.
-- **Data:** the truth (HiRISE) and the orbital map (CTX) are not fully independent; a strip of possible DTM artefacts on the rough patch is excluded for starts and goals only.
+- **The rover's body is a disc** of its half-width (1.35 m) for hazards; its length, its heading and the 1.9 m reach of its corners are not modelled in the core library.
+- **Data:** the truth (HiRISE) and the orbital map (CTX) are not fully independent; the CTX map was shifted by its mean offset to HiRISE per patch, and a small tilt or local offset may remain; a strip of possible DTM artefacts on the rough patch is excluded for starts and goals only.

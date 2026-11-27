@@ -50,4 +50,3 @@ def from_terrain(terrain: Terrain) -> Heightmap:
     z0, relief = float(padded.min()), float(np.ptp(padded))
     pixels = np.round((padded - z0) / relief * PIXEL_MAX).astype(np.uint16)
     return Heightmap(pixels=pixels, cell_m=terrain.cell_m, z0_m=z0, relief_m=relief)
-

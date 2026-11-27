@@ -12,7 +12,7 @@ mass_kg:                   # assumption: how the total is split; the chassis get
 # calibration: height of the chassis' mass above the ground. NASA publishes no centre of mass; this value makes the
 # model hold a 45 degree tilt in every direction without tipping, which is NASA's design figure ("Perseverance Rover
 # Components": "designed to withstand a 45-degree tilt in any direction without tipping over"). Found with
-# scripts/check_rover_tilt.py: at the middle of the body box (1.20 m) the model tipped backwards at 31 degrees.
+# scripts/check_rover.py --tilt: at the middle of the body box (1.20 m) the model tipped backwards at 31 degrees.
 chassis_mass_height_m: 0.98
 
 # measured: where the wheel axles are in NASA's model, metres (x forward, y left of the rover's centre);

@@ -42,14 +42,17 @@ def disk(radius_cells: float) -> np.ndarray:
 
 
 def safe_pads(truth: Truth, heli_cfg: dict[str, Any]) -> np.ndarray:
-    """True where a landing is safe in the truth: every cell within the pad radius is under the landing limits."""
+    """True where a landing is safe in the truth: every cell within the pad radius is under the landing
+    limits."""
     height, cell_m = truth.terrain.height, truth.terrain.cell_m
-    gentle = (slope_deg(height, cell_m) <= heli_cfg["max_landing_slope_deg"]) & (step_height_m(height) <= heli_cfg["max_landing_step_m"])
+    gentle = (slope_deg(height, cell_m) <= heli_cfg["max_landing_slope_deg"]) & (
+        step_height_m(height) <= heli_cfg["max_landing_step_m"]
+    )
     return binary_erosion(gentle & ~truth.hazard, disk(heli_cfg["pad_radius_m"] / cell_m))
 
 
 def known_pads(pads: np.ndarray, seen: np.ndarray, cell_m: float, heli_cfg: dict[str, Any]) -> np.ndarray:
-    """Safe pads whose whole surroundings have been seen up close (seen = uncertainty 0)."""
+    """Safe pads whose whole surroundings have been checked up close (`seen`: the belief's known cells)."""
     return pads & binary_erosion(seen, disk(heli_cfg["pad_radius_m"] / cell_m))
 
 
@@ -77,4 +80,6 @@ def fly(heli: Helicopter, waypoints: list[Cell], cell_m: float, heli_cfg: dict[s
 
 def recharge(heli: Helicopter, heli_cfg: dict[str, Any]) -> None:
     """One rover step of charging."""
-    heli.battery_s = min(heli_cfg["max_flight_s"], heli.battery_s + heli_cfg["max_flight_s"] / heli_cfg["recharge_steps"])
+    heli.battery_s = min(
+        heli_cfg["max_flight_s"], heli.battery_s + heli_cfg["max_flight_s"] / heli_cfg["recharge_steps"]
+    )

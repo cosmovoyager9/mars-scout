@@ -25,7 +25,10 @@ SEEDS = range(5)
 def save_figure(name: str, truth: Truth, prior: Belief) -> None:
     fig, axes = plt.subplots(2, 2, figsize=(10, 10))
     cell_m = truth.terrain.cell_m
-    for ax, height, title in ((axes[0, 0], truth.terrain.height, "truth slope (deg)"), (axes[0, 1], prior.terrain.height, "CTX prior slope (deg)")):
+    for ax, height, title in (
+        (axes[0, 0], truth.terrain.height, "truth slope (deg)"),
+        (axes[0, 1], prior.terrain.height, "CTX prior slope (deg)"),
+    ):
         image = ax.imshow(slope_deg(height, cell_m), cmap="viridis", vmin=0, vmax=35.0)
         ax.set_title(title)
     fig.colorbar(image, ax=axes[0, :], shrink=0.8)
@@ -42,10 +45,13 @@ def describe(label: str, prior: Belief, truth: Truth) -> None:
     slope = slope_deg(prior.terrain.height, prior.terrain.cell_m)
     rates = prior_error_rates(prior.hazard, truth.hazard)
     error = prior.terrain.height - truth.terrain.height
-    print(f"  {label:17s} height error std {error.std():.2f} m | slope median {np.median(slope):.2f}, p95 {np.percentile(slope, 95):.2f} deg"
-          f" | median cost {np.median(prior.ground[~prior.hazard]):.3f} | hazard {rates['prior_hazard_pct']:.3f} %"
-          f" | missed {100 * rates['missed_rate']:.1f} % | false {100 * rates['false_rate']:.1f} %"
-          f" | uncertainty mean {prior.uncertainty.mean():.3f}")
+    print(
+        f"  {label:17s} height error std {error.std():.2f} m | slope median {np.median(slope):.2f}, p95 "
+        f"{np.percentile(slope, 95):.2f} deg"
+        f" | median cost {np.median(prior.ground[~prior.hazard]):.3f} | hazard "
+        f"{rates['prior_hazard_pct']:.3f} %"
+        f" | missed {100 * rates['missed_rate']:.1f} % | false {100 * rates['false_rate']:.1f} %"
+    )
 
 
 def main() -> None:
@@ -55,15 +61,24 @@ def main() -> None:
         terrain = load_dem(cfg["terrain"]["dem_file"])
         truth = Truth.from_terrain(terrain, trav_cfg, cfg["footprint"])
         slope = slope_deg(terrain.height, terrain.cell_m)
-        print(f"\n{name}: truth slope median {np.median(slope):.2f}, p95 {np.percentile(slope, 95):.2f} deg, "
-              f"median cost {np.median(truth.ground[~truth.hazard]):.3f}, hazard {100 * truth.hazard.mean():.3f} %")
+        print(
+            f"\n{name}: truth slope median {np.median(slope):.2f}, p95 {np.percentile(slope, 95):.2f} deg, "
+            f"median cost {np.median(truth.ground[~truth.hazard]):.3f}, hazard "
+            f"{100 * truth.hazard.mean():.3f} %"
+        )
         print(f"  prior settings: {prior_cfg}")
 
         ctx = prior_from_config(terrain, {**prior_cfg, "source": "ctx"}, trav_cfg, 0, cfg["footprint"])
         describe("real CTX", ctx, truth)
         save_figure(name, truth, ctx)
         for seed in SEEDS:
-            describe(f"simulated, seed {seed}", prior_from_config(terrain, {**prior_cfg, "source": "simulated"}, trav_cfg, seed, cfg["footprint"]), truth)
+            describe(
+                f"simulated, seed {seed}",
+                prior_from_config(
+                    terrain, {**prior_cfg, "source": "simulated"}, trav_cfg, seed, cfg["footprint"]
+                ),
+                truth,
+            )
 
 
 if __name__ == "__main__":

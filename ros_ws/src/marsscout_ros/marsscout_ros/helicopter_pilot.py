@@ -38,15 +38,26 @@ class HelicopterPilot(Node):
         super().__init__("helicopter_pilot")
         patch = self.declare_parameter("patch", "landing").value
         cfg = load_config(self.declare_parameter("config", "configs/default.yaml").value, patch)["helicopter"]
-        model = yaml.safe_load(FilePath(self.declare_parameter("helicopter_config", "configs/gazebo_helicopter.yaml").value).read_text(encoding="utf-8"))
-        self.speed, self.up_down_s, self.scan_radius = cfg["speed_m_s"], cfg["takeoff_landing_s"], cfg["scan_radius_m"]
+        model = yaml.safe_load(
+            FilePath(
+                self.declare_parameter("helicopter_config", "configs/gazebo_helicopter.yaml").value
+            ).read_text(encoding="utf-8")
+        )
+        self.speed, self.up_down_s, self.scan_radius = (
+            cfg["speed_m_s"],
+            cfg["takeoff_landing_s"],
+            cfg["scan_radius_m"],
+        )
         self.height = self.declare_parameter("cruise_height_m", 5.0).value
         self.rotor_spin = model["rotor_spin_rad_s"]
         self.flight: dict | None = None
         self.strips = MarkerArray()
 
         self.place = self.create_client(SetEntityPose, f"/world/jezero_{patch}/set_pose")
-        self.rotor_pubs = [self.create_publisher(Float64, f"/model/helicopter/joint/rotor_{name}_joint/cmd_vel", 10) for name in ("top", "bottom")]
+        self.rotor_pubs = [
+            self.create_publisher(Float64, f"/model/helicopter/joint/rotor_{name}_joint/cmd_vel", 10)
+            for name in ("top", "bottom")
+        ]
         self.pose_pub = self.create_publisher(PoseStamped, "helicopter/pose2d", 10)
         self.strips_pub = self.create_publisher(MarkerArray, "scan_strips", LATCHED)
         self.done_pub = self.create_publisher(Empty, "flight_done", 10)
@@ -65,8 +76,13 @@ class HelicopterPilot(Node):
         strip.scale.x = 2 * self.scan_radius
         strip.color.r, strip.color.g, strip.color.b, strip.color.a = 0.2, 0.8, 1.0, 0.35
         self.strips.markers.append(strip)
-        self.flight = {"points": points, "along": along, "start_s": self.now_s(), "strip": strip,
-                       "cruise_z": maximum_filter1d(points[:, 2], GROUND_WINDOW_M) + self.height}  # fmt: skip
+        self.flight = {
+            "points": points,
+            "along": along,
+            "start_s": self.now_s(),
+            "strip": strip,
+            "cruise_z": maximum_filter1d(points[:, 2], GROUND_WINDOW_M) + self.height,
+        }
         self.spin_rotors(self.rotor_spin)
 
     def spin_rotors(self, rate: float) -> None:
@@ -90,11 +106,17 @@ class HelicopterPilot(Node):
         i = min(int(np.searchsorted(along, d)), len(along) - 2)
         heading = math.atan2(points[i + 1, 1] - points[i, 1], points[i + 1, 0] - points[i, 0])
 
-        request = SetEntityPose.Request(entity=Entity(name="helicopter", type=Entity.MODEL), pose=pose_at(x, y, z, heading))
+        request = SetEntityPose.Request(
+            entity=Entity(name="helicopter", type=Entity.MODEL), pose=pose_at(x, y, z, heading)
+        )
         self.place.call_async(request)
         self.pose_pub.publish(stamped(pose_at(x, y, 0.4, heading), self.get_clock().now().to_msg()))
-        if len(f["strip"].points) < np.searchsorted(along, d, side="right"):  # the scanned strip grows with the cruise
-            f["strip"].points = [Point(x=px, y=py, z=0.2) for px, py in points[: np.searchsorted(along, d, side="right"), :2]]
+        if len(f["strip"].points) < np.searchsorted(
+            along, d, side="right"
+        ):  # the scanned strip grows with the cruise
+            f["strip"].points = [
+                Point(x=px, y=py, z=0.2) for px, py in points[: np.searchsorted(along, d, side="right"), :2]
+            ]
             self.strips_pub.publish(self.strips)
 
         if t >= self.up_down_s + cruise_s:

@@ -34,7 +34,9 @@ def raw_step_m(height: np.ndarray) -> np.ndarray:
     step = np.zeros_like(height)
     for d_row, d_col in NEIGHBOUR_OFFSETS:
         neighbour = np.roll(height, (-d_row, -d_col), axis=(0, 1))
-        step[1:-1, 1:-1] = np.maximum(step, np.abs(neighbour - height))[1:-1, 1:-1]  # the border would wrap around
+        step[1:-1, 1:-1] = np.maximum(step, np.abs(neighbour - height))[
+            1:-1, 1:-1
+        ]  # the border would wrap around
     return step
 
 
@@ -68,8 +70,10 @@ def main() -> None:
 
         median, p90, p99 = np.percentile(slope, [50, 90, 99])
         print(f"\n{name}: {terrain.shape[0]} x {terrain.shape[1]} cells")
-        print(f"  slope median {median:.2f}, p90 {p90:.2f}, p99 {p99:.2f}, max {slope.max():.2f} deg; "
-              f"> 15 deg {percent(slope > 15).strip()}; relief {np.ptp(terrain.height):.1f} m")
+        print(
+            f"  slope median {median:.2f}, p90 {p90:.2f}, p99 {p99:.2f}, max {slope.max():.2f} deg; "
+            f"> 15 deg {percent(slope > 15).strip()}; relief {np.ptp(terrain.height):.1f} m"
+        )
         print(f"  slope alone              {percent(slope > max_slope)}")
         print(f"  raw step alone           {percent(raw > max_step)}")
         print(f"  step alone               {percent(step > max_step)}")
@@ -82,10 +86,19 @@ def main() -> None:
 
         truth = Truth.from_terrain(terrain, limits, cfg["footprint"])
         foot = cfg["footprint"]
-        print(f"  a hazard under the rover's body (closer than {foot['half_width_m']} m)   {percent(truth.contact)}")
-        print(f"  no-go for the planner (closer than {foot['half_width_m'] + foot['tracking_margin_m']:.2f} m)        {percent(~np.isfinite(truth.cost))}")
-        print(f"  helicopter: safe landing pads {percent(safe_pads(truth, heli)).strip()} of cells "
-              f"(slope <= {heli['max_landing_slope_deg']} deg, step <= {heli['max_landing_step_m']} m within {heli['pad_radius_m']} m)")
+        print(
+            f"  a hazard under the rover's body (closer than {foot['half_width_m']} m)   "
+            f"{percent(truth.contact)}"
+        )
+        print(
+            f"  no-go for the planner (closer than {foot['half_width_m'] + foot['safety_margin_m']:.2f} m) "
+            f"       {percent(~np.isfinite(truth.cost))}"
+        )
+        print(
+            f"  helicopter: safe landing pads {percent(safe_pads(truth, heli)).strip()} of cells "
+            f"(slope <= {heli['max_landing_slope_deg']} deg, step <= {heli['max_landing_step_m']} m within "
+            f"{heli['pad_radius_m']} m)"
+        )
 
 
 if __name__ == "__main__":

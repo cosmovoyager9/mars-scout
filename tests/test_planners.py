@@ -16,8 +16,15 @@ def reference_cost(cost: np.ndarray, start: tuple[int, int], goal: tuple[int, in
             for dr in (-1, 0, 1):
                 for dc in (-1, 0, 1):
                     rr, cc = r + dr, c + dc
-                    if (dr or dc) and 0 <= rr < rows and 0 <= cc < cols and np.isfinite(cost[r, c] + cost[rr, cc]):
-                        graph[r * cols + c, rr * cols + cc] = math.hypot(dr, dc) * 0.5 * (cost[r, c] + cost[rr, cc])
+                    if (
+                        (dr or dc)
+                        and 0 <= rr < rows
+                        and 0 <= cc < cols
+                        and np.isfinite(cost[r, c] + cost[rr, cc])
+                    ):
+                        graph[r * cols + c, rr * cols + cc] = (
+                            math.hypot(dr, dc) * 0.5 * (cost[r, c] + cost[rr, cc])
+                        )
     return dijkstra(graph.tocsr(), indices=start[0] * cols + start[1])[goal[0] * cols + goal[1]]
 
 
@@ -72,7 +79,9 @@ def test_dstar_lite_matches_astar_while_the_map_changes_and_the_rover_moves() ->
         for _ in range(30):
             cells = rng.choice(cost.size, size=6, replace=False)
             cells = cells[(cells != start[0] * 20 + start[1]) & (cells != goal[0] * 20 + goal[1])]
-            cost.flat[cells] = np.where(rng.random(cells.size) < 0.4, np.inf, 1.0 + rng.random(cells.size) * 3)
+            cost.flat[cells] = np.where(
+                rng.random(cells.size) < 0.4, np.inf, 1.0 + rng.random(cells.size) * 3
+            )
             planner.update(cells)
             path = planner.plan(start)
             expected = astar(cost, start, goal)
@@ -86,7 +95,9 @@ def test_dstar_lite_matches_astar_while_the_map_changes_and_the_rover_moves() ->
 def test_line_cost_is_length_times_the_ground_under_it() -> None:
     cost = np.ones((10, 10))
     cost[:, 5:] = 3.0
-    assert np.isclose(line_cost(cost, 2.0, 0.0, 2.0, 9.0), 4.5 + 3 * 4.5)  # the boundary between the columns is at 4.5
+    assert np.isclose(
+        line_cost(cost, 2.0, 0.0, 2.0, 9.0), 4.5 + 3 * 4.5
+    )  # the boundary between the columns is at 4.5
     assert np.isclose(line_cost(cost, 0.0, 0.0, 3.0, 4.0), 5.0)
     cost[4, 2] = np.inf
     assert np.isinf(line_cost(cost, 4.0, 0.0, 4.0, 4.0)) and np.isfinite(line_cost(cost, 3.0, 0.0, 3.0, 4.0))
@@ -105,9 +116,14 @@ def test_smoothing_straightens_a_staircase_but_never_through_blocked_or_costlier
     assert np.isfinite(track_cost(walled, legs)) and len(legs) <= 6
     assert track_cost(walled, legs) < path_cost(walled, astar(walled, (5, 5), (35, 5)))
 
-    # A costly band the grid route goes around: the straight line through it would cost more, so it is not taken.
+    # A costly band the grid route goes around: the straight line through it would cost more, so it is not
+    # taken.
     band = np.ones((40, 40))
     band[10:30, 5:35] = 6.0
     around = astar(band, (20, 2), (20, 37))
-    assert track_cost(band, smooth(band, around, reach=60)) <= path_cost(band, around) < line_cost(band, 20.0, 2.0, 20.0, 37.0)
+    assert (
+        track_cost(band, smooth(band, around, reach=60))
+        <= path_cost(band, around)
+        < line_cost(band, 20.0, 2.0, 20.0, 37.0)
+    )
     assert shortcut(band, 20.0, 2.0, np.array(around), 60) < len(around) - 1

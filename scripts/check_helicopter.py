@@ -10,10 +10,9 @@ from __future__ import annotations
 import tempfile
 from pathlib import Path
 
+import gz_tools
 import numpy as np
 import yaml
-
-import gz_tools
 
 MODEL = Path("data/models/helicopter").resolve()
 HOVER_S = 20.0
@@ -40,17 +39,28 @@ def main() -> None:
         world.flush()
         with gz_tools.server(world.name):
             now, found = gz_tools.wait_until("hover", HOVER_S)
-            print(f"left alone for {now:.1f} s with gravity on in the world: {1000 * offset(found, (0, 0, 0)):.2f} mm from where it started")
+            print(
+                f"left alone for {now:.1f} s with gravity on in the world: "
+                f"{1000 * offset(found, (0, 0, 0)):.2f} mm from where it started"
+            )
 
             gz_tools.set_pose("hover", "helicopter", *TARGET, YAW)
-            for rotor, spin in (("rotor_top", cfg["rotor_spin_rad_s"]), ("rotor_bottom", -cfg["rotor_spin_rad_s"])):
-                gz_tools.publish(f"/model/helicopter/joint/{rotor}_joint/cmd_vel", "gz.msgs.Double", f"data: {spin}")
+            for rotor, spin in (
+                ("rotor_top", cfg["rotor_spin_rad_s"]),
+                ("rotor_bottom", -cfg["rotor_spin_rad_s"]),
+            ):
+                gz_tools.publish(
+                    f"/model/helicopter/joint/{rotor}_joint/cmd_vel", "gz.msgs.Double", f"data: {spin}"
+                )
             start, _ = gz_tools.poses("hover")
             now, found = gz_tools.wait_until("hover", start + HOVER_S)
             q = found["helicopter"]["orientation"]
             yaw = 2 * np.arctan2(q.get("z", 0.0), q.get("w", 1.0))
-            print(f"put at {TARGET} m facing {YAW} rad, rotors turning at +-{cfg['rotor_spin_rad_s']} rad/s for {now - start:.1f} s: "
-                  f"{1000 * offset(found, TARGET):.2f} mm from the target, facing {yaw:.4f} rad")
+            print(
+                f"put at {TARGET} m facing {YAW} rad, rotors turning at +-{cfg['rotor_spin_rad_s']} rad/s "
+                f"for {now - start:.1f} s: "
+                f"{1000 * offset(found, TARGET):.2f} mm from the target, facing {yaw:.4f} rad"
+            )
 
 
 if __name__ == "__main__":

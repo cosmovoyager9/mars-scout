@@ -37,6 +37,7 @@ def test_load_dem_round_trip(tmp_path: Path) -> None:
     assert load_dem(path).shape == (40, 38)  # 39 * 0.95 = 37.05 m -> 38 cells
 
 
-def test_from_config_synthetic() -> None:
-    cfg = {"source": "synthetic", "cell_m": 1.0, "synthetic_size": 32}
-    assert from_config(cfg, seed=3).shape == (32, 32)
+def test_from_config_reads_the_dem_file(tmp_path: Path) -> None:
+    path = tmp_path / "dem.npz"
+    np.savez(path, height=np.zeros((32, 32)), cell_x_m=1.0, cell_y_m=1.0)
+    assert from_config({"dem_file": path, "cell_m": 1.0}).shape == (32, 32)

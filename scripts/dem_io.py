@@ -22,7 +22,9 @@ def read_dem(path: Path) -> np.ndarray:
     cols, rows = gdal_info(path)["size"]
     with tempfile.TemporaryDirectory() as tmp:
         raw = Path(tmp) / "dem.bin"
-        subprocess.run(["gdal_translate", "-q", "-of", "ENVI", "-ot", "Float32", str(path), str(raw)], check=True)
+        subprocess.run(
+            ["gdal_translate", "-q", "-of", "ENVI", "-ot", "Float32", str(path), str(raw)], check=True
+        )
         return np.fromfile(raw, dtype="<f4").reshape(rows, cols).astype(np.float64)
 
 

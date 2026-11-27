@@ -21,10 +21,21 @@ FLIP = np.diag([1.0, -1.0, -1.0, 1.0])  # NASA's frame -> ours
 
 
 def rotation(roll: float, pitch: float, yaw: float) -> np.ndarray:
-    cr, sr, cp, sp, cy, sy = np.cos(roll), np.sin(roll), np.cos(pitch), np.sin(pitch), np.cos(yaw), np.sin(yaw)
-    return np.array([[cy * cp, cy * sp * sr - sy * cr, cy * sp * cr + sy * sr],
-                     [sy * cp, sy * sp * sr + cy * cr, sy * sp * cr - cy * sr],
-                     [-sp, cp * sr, cp * cr]])  # fmt: skip
+    cr, sr, cp, sp, cy, sy = (
+        np.cos(roll),
+        np.sin(roll),
+        np.cos(pitch),
+        np.sin(pitch),
+        np.cos(yaw),
+        np.sin(yaw),
+    )
+    return np.array(
+        [
+            [cy * cp, cy * sp * sr - sy * cr, cy * sp * cr + sy * sr],
+            [sy * cp, sy * sp * sr + cy * cr, sy * sp * cr - cy * sr],
+            [-sp, cp * sr, cp * cr],
+        ]
+    )
 
 
 def about_axis(axis: np.ndarray, angle: float) -> np.ndarray:
@@ -85,12 +96,16 @@ class Part:
 
 def box_in(pose: np.ndarray, low: np.ndarray, high: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """The axis-aligned box around a box after moving it by `pose`."""
-    corners = np.array([[x, y, z, 1.0] for x in (low[0], high[0]) for y in (low[1], high[1]) for z in (low[2], high[2])])
+    corners = np.array(
+        [[x, y, z, 1.0] for x in (low[0], high[0]) for y in (low[1], high[1]) for z in (low[2], high[2])]
+    )
     corners = (pose @ corners.T).T[:, :3]
     return corners.min(axis=0), corners.max(axis=0)
 
 
-def read(urdf: Path, root_link: str, root_name: str, moving: dict[str, str], pose_rad: dict[str, float]) -> tuple[dict[str, Part], list[dict]]:
+def read(
+    urdf: Path, root_link: str, root_name: str, moving: dict[str, str], pose_rad: dict[str, float]
+) -> tuple[dict[str, Part], list[dict]]:
     """Walk NASA's link tree from `root_link` and group it into our parts and joints.
 
     `moving` maps the NASA joints we keep movable to our name for the part each carries. Every
@@ -119,8 +134,15 @@ def read(urdf: Path, root_link: str, root_name: str, moving: dict[str, str], pos
                 origin[:3, 3] = (FLIP @ at_joint)[:3, 3]
                 child_part = parts[moving[name]] = Part(moving[name], origin)
                 turn_axis = (FLIP @ at_joint)[:3, :3] @ axis
-                # Same sense for every joint: positive is left or up about a vertical axis, forward for wheels.
-                joints.append({"parent": part.name, "child": child_part.name, "axis": turn_axis * np.sign(turn_axis.sum())})
+                # Same sense for every joint: positive is left or up about a vertical axis, forward for
+                # wheels.
+                joints.append(
+                    {
+                        "parent": part.name,
+                        "child": child_part.name,
+                        "axis": turn_axis * np.sign(turn_axis.sum()),
+                    }
+                )
             elif name in pose_rad:
                 at_joint[:3, :3] = at_joint[:3, :3] @ about_axis(np.array(axis), pose_rad[name])
             walk(joint.find("child").get("link"), at_joint, child_part)
@@ -131,23 +153,38 @@ def read(urdf: Path, root_link: str, root_name: str, moving: dict[str, str], pos
 
 def box_inertia(mass: float, size: np.ndarray) -> np.ndarray:
     """Moments of inertia of a box with its mass spread evenly."""
-    return mass / 12 * np.array([size[1] ** 2 + size[2] ** 2, size[0] ** 2 + size[2] ** 2, size[0] ** 2 + size[1] ** 2])
+    return (
+        mass
+        / 12
+        * np.array([size[1] ** 2 + size[2] ** 2, size[0] ** 2 + size[2] ** 2, size[0] ** 2 + size[1] ** 2])
+    )
 
 
-def link_sdf(part: Part, model_dir: Path, mass: float, centre: np.ndarray, inertia: np.ndarray, extra: str = "") -> str:
-    """One SDF link: mass, NASA's meshes (paths relative to the model's folder), plus `extra` (collision, gravity)."""
-    visuals = "".join(f"""
+def link_sdf(
+    part: Part, model_dir: Path, mass: float, centre: np.ndarray, inertia: np.ndarray, extra: str = ""
+) -> str:
+    """One SDF link: mass, NASA's meshes (paths relative to the model's folder), plus `extra` (collision,
+    gravity)."""
+    visuals = "".join(
+        f"""
       <visual name="{name}">
         <pose>{pose_text(pose)}</pose>
-        <geometry><mesh><uri>{Path("..") / mesh.resolve().relative_to(model_dir.resolve().parent)}</uri></mesh></geometry>
-      </visual>""" for name, pose, mesh in part.visuals)
+        <geometry><mesh>
+          <uri>{Path("..") / mesh.resolve().relative_to(model_dir.resolve().parent)}</uri>
+        </mesh></geometry>
+      </visual>"""
+        for name, pose, mesh in part.visuals
+    )
     return f"""
     <link name="{part.name}">
       <pose>{pose_text(part.origin)}</pose>
       <inertial>
         <pose>{" ".join(f"{v:.4f}" for v in centre)} 0 0 0</pose>
         <mass>{mass}</mass>
-        <inertia><ixx>{inertia[0]:.6g}</ixx><iyy>{inertia[1]:.6g}</iyy><izz>{inertia[2]:.6g}</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia>
+        <inertia>
+          <ixx>{inertia[0]:.6g}</ixx><iyy>{inertia[1]:.6g}</iyy><izz>{inertia[2]:.6g}</izz>
+          <ixy>0</ixy><ixz>0</ixz><iyz>0</iyz>
+        </inertia>
       </inertial>{extra}{visuals}
     </link>"""
 
@@ -168,12 +205,19 @@ def joint_sdf(joint: dict, limit: str = "", damping: float = 0.0) -> str:
 def write_model(folder: Path, name: str, body: str) -> Path:
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "model.config").write_text(
-        f'<?xml version="1.0"?>\n<model><name>{name}</name><version>1.0</version><sdf version="1.11">model.sdf</sdf></model>\n', encoding="utf-8")
-    (folder / "model.sdf").write_text(f"""<?xml version="1.0"?>
-<!-- Made by scripts/make_{folder.name}_model.py. Shapes: courtesy NASA/JPL-Caltech. Physics: ours, see configs/gazebo_{folder.name}.yaml. -->
+        f'<?xml version="1.0"?>\n<model><name>{name}</name><version>1.0</version>'
+        '<sdf version="1.11">model.sdf</sdf></model>\n',
+        encoding="utf-8",
+    )
+    (folder / "model.sdf").write_text(
+        f"""<?xml version="1.0"?>
+<!-- Made by scripts/make_{folder.name}_model.py. Shapes: courtesy NASA/JPL-Caltech.
+     Physics: ours, see configs/gazebo_{folder.name}.yaml. -->
 <sdf version="1.11">
   <model name="{name}">{body}
   </model>
 </sdf>
-""", encoding="utf-8")
+""",
+        encoding="utf-8",
+    )
     return folder / "model.sdf"

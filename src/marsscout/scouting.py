@@ -8,8 +8,8 @@ battery is full, so every strategy gets the same number of chances. If no target
 reach, it hops to a known pad nearer the unseen part of the plan, so it cannot be left behind.
 
 Strategies differ only in the target:
-  - fixed_lookahead:    the point a fixed distance ahead of the rover on its plan.
-  - uncertainty_driven: the point whose flight would pass over the most uncertain part of the plan.
+  - fixed_lookahead: the point a fixed distance ahead of the rover on its plan.
+  - most_unseen:     the point whose flight would pass over the most unseen cells of the plan.
 """
 
 from __future__ import annotations
@@ -45,9 +45,11 @@ def pad_map(pads: np.ndarray, belief: Belief, center: Cell, heli_cfg: dict[str, 
     """Known pads within flight range of center; None if there are none."""
     reach = int(heli_cfg["max_range_m"] / belief.terrain.cell_m)
     rows, cols = pads.shape
-    box = (slice(max(0, center[0] - reach), min(rows, center[0] + reach + 1)),
-           slice(max(0, center[1] - reach), min(cols, center[1] + reach + 1)))
-    known = known_pads(pads[box], belief.uncertainty[box] == 0.0, belief.terrain.cell_m, heli_cfg)
+    box = (
+        slice(max(0, center[0] - reach), min(rows, center[0] + reach + 1)),
+        slice(max(0, center[1] - reach), min(cols, center[1] + reach + 1)),
+    )
+    known = known_pads(pads[box], belief.known[box], belief.terrain.cell_m, heli_cfg)
     if not known.any():
         return None
     nearest = distance_transform_edt(~known, return_distances=False, return_indices=True)
@@ -60,31 +62,39 @@ def plan_lengths_m(plan: list[Cell], cell_m: float) -> np.ndarray:
     return cell_m * np.concatenate([[0.0], np.cumsum(steps)])
 
 
-def uncertainty_under_flight(belief: Belief, plan: np.ndarray, takeoff: Cell, target: Cell, radius_cells: float) -> float:
-    """Summed uncertainty of the plan cells that a straight scan from takeoff to target would reveal."""
+def unseen_under_flight(
+    belief: Belief, plan: np.ndarray, takeoff: Cell, target: Cell, radius_cells: float
+) -> int:
+    """How many unseen cells of the plan a straight scan from takeoff to target would pass over."""
     a, b = np.array(takeoff, dtype=float), np.array(target, dtype=float)
     leg = b - a
     along = np.clip((plan - a) @ leg / max(leg @ leg, 1e-9), 0.0, 1.0)
     off_track = np.hypot(*(plan - (a + along[:, None] * leg)).T)
     under = plan[off_track <= radius_cells]
-    return float(belief.uncertainty[under[:, 0], under[:, 1]].sum())
+    return int((~belief.known[under[:, 0], under[:, 1]]).sum())
 
 
-def candidate_targets(strategy: str, belief: Belief, plan: list[Cell], heli: Helicopter, cfg: dict[str, Any]) -> list[Cell]:
-    """Targets on the plan, best first. A flight that would pass over no unseen part of the plan is never worth it."""
+def candidate_targets(
+    strategy: str, belief: Belief, plan: list[Cell], heli: Helicopter, cfg: dict[str, Any]
+) -> list[Cell]:
+    """Targets on the plan, best first. A flight that would pass over no unseen part of the plan is never
+    worth it."""
     cell_m = belief.terrain.cell_m
     spacing = round(cfg["scouting"]["candidate_spacing_m"] / cell_m)
     plan_cells = np.array(plan)
     radius = cfg["helicopter"]["scan_radius_m"] / cell_m
 
     def gain(target: Cell) -> float:
-        return uncertainty_under_flight(belief, plan_cells, heli.cell, target, radius)
+        return unseen_under_flight(belief, plan_cells, heli.cell, target, radius)
 
     if strategy == "fixed_lookahead":
-        last = int(np.searchsorted(plan_lengths_m(plan, cell_m), cfg["scouting"]["lookahead_m"], side="right")) - 1
+        last = (
+            int(np.searchsorted(plan_lengths_m(plan, cell_m), cfg["scouting"]["lookahead_m"], side="right"))
+            - 1
+        )
         # The look-ahead point, then nearer ones in case it is out of reach.
         return [target for target in plan[last:0:-spacing] if gain(target) > 0.0]
-    if strategy == "uncertainty_driven":
+    if strategy == "most_unseen":
         scored = [(gain(target), target) for target in plan[spacing::spacing]]
         return [target for score, target in sorted(scored, reverse=True) if score > 0.0]
     raise ValueError(f"unknown scouting strategy {strategy!r}")
@@ -100,7 +110,8 @@ class Scout:
         self.flights: list[list[Cell]] = []  # take-off, target, landing
 
     def step(self, belief: Belief, plan: list[Cell]) -> tuple[np.ndarray, np.ndarray] | None:
-        """Recharge; with a full battery, fly if a target is in reach. Returns what a flight's scan revealed (belief.reveal_along)."""
+        """Recharge; with a full battery, fly if a target is in reach. Returns what a flight's scan revealed
+        (belief.reveal_along)."""
         heli, cell_m = self.heli, self.truth.terrain.cell_m
         recharge(heli, self.heli_cfg)
         if heli.battery_s < self.heli_cfg["max_flight_s"]:
@@ -109,7 +120,14 @@ class Scout:
         if pads is None:
             return None
         targets = candidate_targets(self.cfg["scouting"]["strategy"], belief, plan, heli, self.cfg)
-        target = next((t for t in targets if pads.covers(t) and can_fly(heli, [t, pads.pad_near(t)], cell_m, self.heli_cfg)), None)
+        target = next(
+            (
+                t
+                for t in targets
+                if pads.covers(t) and can_fly(heli, [t, pads.pad_near(t)], cell_m, self.heli_cfg)
+            ),
+            None,
+        )
         radius = self.heli_cfg["scan_radius_m"] / cell_m
         if target is None:
             # Nothing worth scanning is in reach (typically the rover has driven on): hop after it instead.
@@ -119,7 +137,9 @@ class Scout:
             revealed = [reveal_along(belief, self.truth, [heli.cell, landing], radius)]
         else:
             revealed = [reveal_along(belief, self.truth, [heli.cell, target], radius)]
-            landing = pad_map(self.pads, belief, heli.cell, self.heli_cfg).pad_near(target)  # the scan may have found a nearer pad
+            landing = pad_map(self.pads, belief, heli.cell, self.heli_cfg).pad_near(
+                target
+            )  # the scan may have found a nearer pad
             revealed.append(reveal_along(belief, self.truth, [target, landing], radius))
         self.flights.append([heli.cell, target, landing])
         fly(heli, [target, landing], cell_m, self.heli_cfg)
@@ -127,9 +147,10 @@ class Scout:
         return np.concatenate(known), np.unique(np.concatenate(changed))
 
     def catch_up_pad(self, belief: Belief, plan: list[Cell], pads: PadMap) -> Cell | None:
-        """A known pad in reach that is clearly closer to the first unseen cell of the rover's plan; None if there is none."""
+        """A known pad in reach that is clearly closer to the first unseen cell of the rover's plan; None if
+        there is none."""
         heli, cell_m = self.heli, self.truth.terrain.cell_m
-        unseen = next((cell for cell in plan if belief.uncertainty[cell] > 0.0), None)
+        unseen = next((cell for cell in plan if not belief.known[cell]), None)
         if unseen is None:
             return None
         gap = np.array(unseen) - np.array(heli.cell)
@@ -139,6 +160,8 @@ class Scout:
             row, col = np.array(heli.cell) + gap * min(1.0, share * reach / distance)
             pad = pads.pad_near((round(row), round(col)))
             closer_by = distance - float(np.hypot(pad[0] - unseen[0], pad[1] - unseen[1]))
-            if closer_by > self.heli_cfg["scan_radius_m"] / cell_m and can_fly(heli, [pad], cell_m, self.heli_cfg):
+            if closer_by > self.heli_cfg["scan_radius_m"] / cell_m and can_fly(
+                heli, [pad], cell_m, self.heli_cfg
+            ):
                 return pad
         return None

@@ -14,10 +14,14 @@ import numpy as np
 
 ROS_SETUP = "/opt/ros/jazzy/setup.bash"
 SYSTEMS = Path(__file__).resolve().parents[1] / "gazebo" / "systems"  # our Gazebo plugins
-# Physics settings of every world: 1 ms steps and the PGS contact solver. With the engine's default solver (Dantzig)
+# Physics settings of every world: 1 ms steps and the PGS contact solver. With the engine's default solver
+# (Dantzig)
 # the standing rover slid down slopes of 29 degrees that wheel friction 1 holds to 45 (docs/GAZEBO.md).
-PHYSICS = ('<physics name="{name}" type="ignored"><max_step_size>0.001</max_step_size><real_time_factor>{factor}</real_time_factor>'
-           "<dart><solver><solver_type>pgs</solver_type></solver></dart></physics>")  # fmt: skip
+PHYSICS = (
+    '<physics name="{name}" type="ignored"><max_step_size>0.001</max_step_size>'
+    "<real_time_factor>{factor}</real_time_factor>"
+    "<dart><solver><solver_type>pgs</solver_type></solver></dart></physics>"
+)
 REAL_TIME = PHYSICS.format(name="real_time", factor=1)
 FAST = PHYSICS.format(name="fast", factor=0)  # as fast as the computer can
 
@@ -29,8 +33,11 @@ def server(world: Path | str) -> Iterator[None]:
     ROS is sourced afresh for it: the project's Python environment clears PYTHONPATH, which
     Gazebo needs to load Python plugins.
     """
-    command = f"source {ROS_SETUP} && PYTHONPATH={SYSTEMS}:$PYTHONPATH exec gz sim -s -r --headless-rendering {world}"
-    process = subprocess.Popen(["bash", "-c", command], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    gazebo = f"exec gz sim -s -r --headless-rendering {world}"
+    command = f"source {ROS_SETUP} && PYTHONPATH={SYSTEMS}:$PYTHONPATH {gazebo}"
+    process = subprocess.Popen(
+        ["bash", "-c", command], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True
+    )
     try:
         yield
     finally:
@@ -44,8 +51,12 @@ def message(topic: str, timeout_s: float = 20.0) -> dict:
     printing; a printed message is still good, and with none we ask again.
     """
     for _ in range(5):
-        out = subprocess.run(["gz", "topic", "-e", "-t", topic, "-n", "1", "--json-output"],
-                             capture_output=True, text=True, timeout=timeout_s).stdout
+        out = subprocess.run(
+            ["gz", "topic", "-e", "-t", topic, "-n", "1", "--json-output"],
+            capture_output=True,
+            text=True,
+            timeout=timeout_s,
+        ).stdout
         if out.strip():
             return json.loads(out.splitlines()[0])  # a fast simulation can slip a second message in
     raise RuntimeError(f"no message on {topic}")
@@ -76,13 +87,32 @@ def wait_until(world_name: str, sim_s: float, timeout_s: float = 120.0) -> tuple
 
 
 def service(name: str, request_type: str, request: str) -> None:
-    subprocess.run(["gz", "service", "-s", name, "--reqtype", request_type, "--reptype", "gz.msgs.Boolean", "--timeout", "5000", "--req", request],
-                   check=True, capture_output=True, timeout=20)
+    subprocess.run(
+        [
+            "gz",
+            "service",
+            "-s",
+            name,
+            "--reqtype",
+            request_type,
+            "--reptype",
+            "gz.msgs.Boolean",
+            "--timeout",
+            "5000",
+            "--req",
+            request,
+        ],
+        check=True,
+        capture_output=True,
+        timeout=20,
+    )
 
 
 def pose_text(x: float, y: float, z: float, yaw: float = 0.0) -> str:
     """A position and heading (`yaw` in rad, anticlockwise from east) in the text form `gz` requests use."""
-    return f"position: {{x: {x}, y: {y}, z: {z}}}, orientation: {{z: {np.sin(yaw / 2)}, w: {np.cos(yaw / 2)}}}"
+    return (
+        f"position: {{x: {x}, y: {y}, z: {z}}}, orientation: {{z: {np.sin(yaw / 2)}, w: {np.cos(yaw / 2)}}}"
+    )
 
 
 def set_pose(world_name: str, model: str, x: float, y: float, z: float, yaw: float = 0.0) -> None:
@@ -92,4 +122,8 @@ def set_pose(world_name: str, model: str, x: float, y: float, z: float, yaw: flo
 
 def spawn(world_name: str, model_sdf: Path, x: float, y: float, z: float, yaw: float = 0.0) -> None:
     """Add a model from its file to the running world."""
-    service(f"/world/{world_name}/create", "gz.msgs.EntityFactory", f'sdf_filename: "{model_sdf.resolve()}", pose: {{{pose_text(x, y, z, yaw)}}}')
+    service(
+        f"/world/{world_name}/create",
+        "gz.msgs.EntityFactory",
+        f'sdf_filename: "{model_sdf.resolve()}", pose: {{{pose_text(x, y, z, yaw)}}}',
+    )

@@ -54,13 +54,19 @@ def test_inflation_blocks_the_rover_half_width_and_fades_out_to_the_turning_radi
     hazard = np.zeros((9, 9), dtype=bool)
     hazard[4, 4] = True
     extra = inflation(hazard, 1.0, half_width_m=1.35, turning_radius_m=1.9, soft_cost=1.0)
-    assert np.isinf(extra[4, 4]) and np.isinf(extra[4, 5]) and np.isinf(extra[5, 5])  # 0, 0.5 and 0.91 m clear
+    assert (
+        np.isinf(extra[4, 4]) and np.isinf(extra[4, 5]) and np.isinf(extra[5, 5])
+    )  # 0, 0.5 and 0.91 m clear
     assert np.isclose(extra[4, 6], (1.9 - 1.5) / (1.9 - 1.35))  # 1.5 m clear: in the soft zone
     assert extra[4, 7] == 0.0  # 2.5 m clear
     assert np.all(inflation(np.zeros((3, 3), dtype=bool), 1.0, 1.35, 1.9, 1.0) == 0.0)
-    # A tracking margin pushes both zones out by that much.
-    wider = inflation(hazard, 1.0, half_width_m=1.35, turning_radius_m=1.9, soft_cost=1.0, tracking_margin_m=0.4)
-    assert np.isinf(wider[4, 6]) and np.isinf(wider[5, 6]) and wider[4, 7] == 0.0  # 1.5 and 1.74 m clear: now no-go
+    # A safety margin pushes both zones out by that much.
+    wider = inflation(
+        hazard, 1.0, half_width_m=1.35, turning_radius_m=1.9, soft_cost=1.0, safety_margin_m=0.4
+    )
+    assert (
+        np.isinf(wider[4, 6]) and np.isinf(wider[5, 6]) and wider[4, 7] == 0.0
+    )  # 1.5 and 1.74 m clear: now no-go
 
 
 def test_hazard_limits_are_strict() -> None:

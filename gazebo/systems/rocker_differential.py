@@ -27,7 +27,9 @@ class RockerDifferential:
         speeds = [rocker.velocity(ecm) for rocker in self.rockers]
         if info.paused or not all(angles) or not all(speeds):  # nothing measured before the first step
             return
-        torque = -self.stiffness * (angles[0][0] + angles[1][0]) - self.damping * (speeds[0][0] + speeds[1][0])
+        torque = -self.stiffness * (angles[0][0] + angles[1][0]) - self.damping * (
+            speeds[0][0] + speeds[1][0]
+        )
         for rocker in self.rockers:
             rocker.set_force(ecm, [torque])
 
