@@ -1,8 +1,10 @@
 """Experiment 2 by its plan in docs/ANALYSIS_PLAN.md: does scouting pay off more when the rover sees less far?
 
-Per sensing radius (15 m = the main run, 10 m, 5 m): the paired route-cost difference of each scouting
+Per sensing radius (15 m = the main run, 10 m, 6 m): the paired route-cost difference of each scouting
 strategy against no helicopter, as in the main benchmark; failures and hazard entries; and the planned
-test, per pair (benefit at 5 m) - (benefit at 15 m). Writes docs/figures/experiment2_radius.png.
+test, per pair (benefit at the shortest radius) - (benefit at 15 m). The shortest radius was 5 m in the
+plan; 6 m replaced it because a rover of this size cannot check its next step with less than 5.66 m.
+Writes docs/figures/experiment2_radius.png.
 
     scripts/run_experiment2.sh
     python scripts/analyze_experiment2.py | tee results/benchmark/experiment2.txt
@@ -17,18 +19,18 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
-from summarize_benchmark import load_run, paired_stats, usable
+from summarize_benchmark import PATCHES, load_run, paired_stats, usable
 
 from marsscout.metrics import paired_bootstrap
 
 RESULTS = Path("results/benchmark")
-RUNS = {15: "main", 10: "exp2_sensor_10", 5: "exp2_sensor_5"}  # sensing radius (m) -> run folder
+RUNS = {15: "main", 10: "exp2_sensor_10", 6: "exp2_sensor_6"}  # sensing radius (m) -> run folder
+NEAR = min(RUNS)  # the shortest radius: the planned test compares it with 15 m
 STRATEGIES = {
     "fixed_lookahead": ("#2a78d6", "o", "fixed look-ahead"),
     "most_unseen": ("#eb6834", "s", "most unseen"),
 }
 CORRECTIONS = {"corrected": "map corrected", "uncorrected": "map uncorrected"}
-PATCHES = ("rough", "landing")
 INK, MUTED, GRID, PAPER = "#1f1f1e", "#6b6a64", "#e4e3de", "#fcfcfb"
 
 
@@ -49,7 +51,7 @@ def main() -> None:
         "every radius must use the same pairs and reference routes"
     )
 
-    fig, axes = plt.subplots(2, 2, figsize=(10, 7), sharex=True, sharey=True, facecolor=PAPER)
+    fig, axes = plt.subplots(len(PATCHES), 2, figsize=(10, 10), sharex=True, sharey=True, facecolor=PAPER)
     for row, patch in enumerate(PATCHES):
         for col, (correction, correction_name) in enumerate(CORRECTIONS.items()):
             primary = " (PRIMARY)" if (patch, correction) == ("rough", "corrected") else " (secondary)"
@@ -83,12 +85,12 @@ def main() -> None:
                     yerr=[means - [stats[r]["low"] for r in RUNS], [stats[r]["high"] for r in RUNS] - means],
                 )
             for strategy in STRATEGIES:
-                near, far = (benefit(*runs[radius], patch, strategy, correction) for radius in (5, 15))
+                near, far = (benefit(*runs[radius], patch, strategy, correction) for radius in (NEAR, 15))
                 both = sorted(set(near) & set(far))
                 mean, low, high = paired_bootstrap(np.array([near[i] - far[i] for i in both]))
                 print(
-                    f"  5 m minus 15 m, {strategy:18s}: {mean:+.2f} % [{low:+.2f}, {high:+.2f}], {len(both)} "
-                    "pairs (below 0 = more benefit at 5 m)"
+                    f"  {NEAR} m minus 15 m, {strategy:18s}: {mean:+.2f} % [{low:+.2f}, {high:+.2f}], "
+                    f"{len(both)} pairs (below 0 = more benefit at {NEAR} m)"
                 )
             for radius, (missions, _) in runs.items():
                 counts = []
@@ -117,9 +119,9 @@ def main() -> None:
             for side in ("top", "right", "left"):
                 ax.spines[side].set_visible(False)
             ax.spines["bottom"].set_color(GRID)
-    for ax in axes[1]:
+    for ax in axes[-1]:
         ax.set_xlabel("rover's own sensing radius (m)", color=MUTED, fontsize=9)
-    for ax in axes[:, 0]:
+    for ax in axes[len(PATCHES) // 2 : len(PATCHES) // 2 + 1, 0]:
         ax.set_ylabel(
             "route cost against no helicopter\n(% of reference route's cost; below 0 = cheaper)",
             color=MUTED,

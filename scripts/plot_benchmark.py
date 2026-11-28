@@ -12,7 +12,7 @@ from pathlib import Path
 
 import matplotlib.pyplot as plt
 import yaml
-from summarize_benchmark import load_run, paired_stats
+from summarize_benchmark import PATCHES, load_run, paired_stats
 
 RESULTS = Path("results/benchmark")
 FIGURES = Path("docs/figures")
@@ -74,10 +74,10 @@ def finish(fig: plt.Figure, axes: list[plt.Axes], title: str, path: Path) -> Non
 
 
 def plot_main() -> None:
-    fig, ax = plt.subplots(figsize=(7.5, 4), facecolor="#fcfcfb")
+    fig, ax = plt.subplots(figsize=(7.5, 5.5), facecolor="#fcfcfb")
     ax.set_facecolor("#fcfcfb")
     rows = []
-    for patch in ("rough", "landing"):
+    for patch in PATCHES:
         missions, reference = load_run(RESULTS / "main", [patch])
         rows += [
             (

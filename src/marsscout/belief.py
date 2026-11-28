@@ -20,9 +20,10 @@ seam between seen and unseen ground into a fake cliff.
 Ground within the rover's sensing radius that it looked towards but could not see (behind a
 crest, at the foot of a drop) is a shadow, and cells left unknown by a shadow are `hidden`.
 For planning they keep the orbital estimate, like ground out of range (`hidden_cost` can raise
-it: a sensitivity variant). But the rover does not drive onto ground it could not check: when
-its next step would put its body over hidden cells, they are blocked (`block`) and count as
-hazards until somebody sees them: the rover from another side, or the helicopter from above.
+it: a sensitivity variant). But the rover does not drive onto ground nobody has checked: when
+its next step would put its body over cells that are not `known` (hidden ones, or cells whose
+neighbours' heights lie beyond a short sensing range), they are blocked (`block`) and count as
+hazards until they are known: seen by the rover from another place, or by the helicopter.
 
 The planner's cost is the ground's cost plus the inflation of the hazards believed so far
 (traversability.inflation): a newly found hazard also makes the ground around it no-go.
@@ -261,19 +262,19 @@ def planning_cost(belief: Belief, where: tuple[slice, slice] | np.ndarray) -> np
 
 
 def unchecked(belief: Belief, cell: tuple[int, int]) -> list[tuple[int, int]]:
-    """Hidden cells under the rover's body at `cell` (the cell and its 8 neighbours) that are not blocked
-    yet."""
+    """Cells under the rover's body at `cell` (the cell and its 8 neighbours) whose cost and hazard are not
+    known (hidden by a shadow, or needing heights beyond the sensing range) and that are not blocked yet."""
     rows, cols = belief.cost.shape
     return [
         (r, c)
         for r in range(max(0, cell[0] - 1), min(rows, cell[0] + 2))
         for c in range(max(0, cell[1] - 1), min(cols, cell[1] + 2))
-        if belief.hidden[r, c] and not belief.blocked[r, c]
+        if not belief.known[r, c] and not belief.blocked[r, c]
     ]
 
 
 def block(belief: Belief, cells: list[tuple[int, int]]) -> np.ndarray:
-    """Mark cells as not to be driven onto (hidden ones: until they are seen). Returns the cells whose
+    """Mark cells as not to be driven onto (until they are known). Returns the cells whose
     planning cost changed."""
     rows, cols = np.array(cells).T
     belief.blocked[rows, cols] = True

@@ -6,6 +6,7 @@ every metric per strategy. The primary result is the rough patch with map correc
 
     python scripts/summarize_benchmark.py --name main
     python scripts/summarize_benchmark.py --name main --patches rough --pairs 15    # sensitivity baseline
+    python scripts/summarize_benchmark.py --name main --patches rugged --without 26 35 45 47
 """
 
 from __future__ import annotations
@@ -31,14 +32,17 @@ def usable(row: dict) -> bool:
     return row["failed"] == "False" and row["hazard_entries"] == "0"
 
 
-def load_run(folder: Path, patches: list[str] | None = None, pairs: int | None = None) -> tuple[dict, dict]:
+def load_run(
+    folder: Path, patches: list[str] | None = None, pairs: int | None = None, without: tuple[int, ...] = ()
+) -> tuple[dict, dict]:
     """Missions as (patch, strategy, map correction) -> pair -> row, and the reference route's cost as
-    patch -> pair -> cost (only pairs that have a route on the true map), optionally for some patches
-    and the first `pairs` pairs."""
+    patch -> pair -> cost (only pairs that have a route on the true map), optionally for some patches,
+    the first `pairs` pairs, and without some pairs."""
     missions: dict = defaultdict(dict)
     with open(folder / "missions.csv", newline="") as f:
         for row in csv.DictReader(f):
-            if (not patches or row["patch"] in patches) and (pairs is None or int(row["pair"]) < pairs):
+            keep = (pairs is None or int(row["pair"]) < pairs) and int(row["pair"]) not in without
+            if (not patches or row["patch"] in patches) and keep:
                 missions[row["patch"], row["strategy"], row["map_correction"]][int(row["pair"])] = row
     reference = {}
     for patch in {key[0] for key in missions}:
@@ -46,7 +50,7 @@ def load_run(folder: Path, patches: list[str] | None = None, pairs: int | None =
             reference[patch] = {
                 int(row["pair"]): float(row["reference_cost"])
                 for row in csv.DictReader(f)
-                if row["reference_cost"] != "nan" and (pairs is None or int(row["pair"]) < pairs)
+                if row["reference_cost"] != "nan" and int(row["pair"]) in missions[patch, "none", "corrected"]
             }
     return missions, reference
 
@@ -89,8 +93,11 @@ def main() -> None:
     parser.add_argument("--name", required=True)
     parser.add_argument("--patches", nargs="+")
     parser.add_argument("--pairs", type=int, help="use only the first N pairs")
+    parser.add_argument("--without", type=int, nargs="+", default=(), help="leave these pairs out")
     args = parser.parse_args()
-    missions, reference = load_run(Path("results/benchmark") / args.name, args.patches, args.pairs)
+    missions, reference = load_run(
+        Path("results/benchmark") / args.name, args.patches, args.pairs, tuple(args.without)
+    )
 
     for patch in (p for p in PATCHES if p in reference):
         print(f"\n{patch} patch: {len(reference[patch])} pairs have a route on the true map")

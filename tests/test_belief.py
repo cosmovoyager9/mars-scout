@@ -135,9 +135,8 @@ def test_hidden_ground_keeps_its_estimate_but_is_blocked_before_the_rover_drives
         (30, 34),
         (31, 34),
     ]  # column 34 is seen; its cost needs column 36
-    assert (
-        unchecked(belief, (30, 32)) == [] and unchecked(belief, (30, 45)) == []
-    )  # checked ground; far ground
+    assert unchecked(belief, (30, 32)) == []  # checked ground
+    assert len(unchecked(belief, (30, 45))) == 9  # ground out of range is not checked either
 
     changed = block(belief, unchecked(belief, (30, 33)))
     assert np.isinf(belief.cost[30, 34]) and belief.cost[30, 33] == 1.0 and 30 * 60 + 34 in changed

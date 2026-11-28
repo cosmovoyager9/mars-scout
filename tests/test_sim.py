@@ -4,9 +4,9 @@ import numpy as np
 import pytest
 from worlds import ROVER, blank_belief, truth_of
 
-from marsscout.belief import Truth
+from marsscout.belief import Truth, reveal_along
 from marsscout.planners import track_cost
-from marsscout.sim import MissionResult, run_mission
+from marsscout.sim import Mission, MissionResult, run_mission
 
 MISSION = {
     "start_m": [5.0, 5.0],
@@ -142,3 +142,36 @@ def test_rover_backs_out_when_a_hazard_turns_up_right_beside_it() -> None:
     assert (
         min(math.dist(point, (20, 20)) for point in result.track) >= 1.85
     )  # its half-width from the hazard's edge
+
+
+def test_rover_backs_out_when_a_scan_shows_a_hazard_right_beside_it() -> None:
+    # A hazard beside a trench the mast camera cannot see into: its neighbourhood is not all seen, so it
+    # stays unknown until the helicopter scans it, with the rover already inside its no-go distance.
+    shape = (40, 40)
+    height = np.zeros(shape)
+    height[:, 24] = -3.0
+    hazard = np.zeros(shape, dtype=bool)
+    hazard[21, 22] = True
+    truth, belief = truth_of(hazard, footprint=ROVER, height=height), blank_belief(shape, ROVER)
+    cfg = config("fixed_lookahead", start_m=[20.0, 19.0], goal_m=[20.0, 35.0], sensor_radius_m=8.0)
+    mission = Mission(truth, belief, cfg)
+    mission.scout.step = lambda *_: None  # no flight on the first step
+    assert mission.think()
+    mission.move_to(mission.next_position())
+    mission.scout.step = lambda *_: reveal_along(belief, truth, [(21, 22)], 7.0)
+    assert mission.cell == (20, 20) and mission.think()
+    assert mission.next_position() == (20.0, 19.0) and mission.result.back_out_steps == 1
+
+
+@pytest.mark.parametrize(("radius_m", "drives"), [(5.0, False), (6.0, True)])
+def test_rover_does_not_step_onto_ground_it_cannot_judge(radius_m: float, drives: bool) -> None:
+    # Seen in the 5 m runs of Experiment 2: a hazard two cells away diagonally (2.83 m) needs heights 5.66 m
+    # away to be recognised. With a 5 m radius a diagonal step put it under the rover's body; now the rover
+    # refuses such steps, which at 5 m leaves it nowhere to go. From 5.66 m up it can judge every next step.
+    shape = (40, 40)
+    hazard = np.zeros(shape, dtype=bool)
+    hazard[20, 20] = True
+    truth = truth_of(hazard, footprint=ROVER)
+    mission = config(start_m=[10.0, 10.0], goal_m=[30.0, 30.0], sensor_radius_m=radius_m)
+    result = run_mission(truth, blank_belief(shape, ROVER), mission)
+    assert contacts(truth, result) == 0 and result.back_out_steps == 0 and result.reached_goal == drives

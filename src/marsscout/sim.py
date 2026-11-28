@@ -6,9 +6,10 @@ it (belief.reveal: line of sight from its mast camera), replans with D* Lite, le
 helicopter scout if a strategy is set (a flight is instant on the rover's clock and is followed
 by a replan), and drives one cell's length straight towards the furthest point of its route it
 can reach in a straight line (planners.shortcut). If sensing shows that the rover itself stands
-on no-go ground (a hazard seen late, right beside it), it backs out along its own track first.
-It never steps onto ground its cameras could not check (hidden behind a crest): that ground is
-blocked and the route planned again.
+on no-go ground (a hazard seen late, right beside it, by its own cameras or in a helicopter
+scan), it backs out along its own track first. It never steps onto ground that has not been
+checked (hidden behind a crest, or with part of its surroundings out of sensing range): that
+ground is blocked and the route planned again.
 """
 
 from __future__ import annotations
@@ -36,7 +37,7 @@ class MissionResult:
     flights: list[list[Cell]] = field(default_factory=list)  # per flight: take-off, target, landing
     flown_m: float = 0.0
     bias_updates: int = 0  # times the cost of unseen ground was re-estimated (map correction only)
-    blocked_cells: int = 0  # hidden cells the rover refused to drive onto unchecked
+    blocked_cells: int = 0  # unchecked cells the rover refused to drive onto
     back_out_steps: int = 0  # steps driven backwards after a hazard turned up right beside the rover
 
     @property
@@ -134,6 +135,8 @@ class Mission:
             if scanned is not None:
                 self.plan_before_scan = self.plan
                 self.learn(*scanned, flown=True)
+                if not math.isfinite(self.belief.cost[self.cell]):
+                    return self.back_out()  # the scan found a hazard right beside the rover
                 if not self.replan():
                     return False
         return self.check_next_step()
@@ -146,11 +149,12 @@ class Mission:
         return self.retreat >= 0
 
     def check_next_step(self) -> bool:
-        """The rover does not drive onto ground it could not check: if hidden ground would be under its body
-        after the next step, that ground is blocked and the route planned again. False if no route is left."""
-        while hidden := unchecked(self.belief, cell_of(self.next_position())):
-            self.planner.update(block(self.belief, hidden))
-            self.result.blocked_cells += len(hidden)
+        """The rover does not drive onto ground nobody has checked: if cells of unknown cost and hazard would
+        be under its body after the next step, they are blocked and the route planned again. False if no
+        route is left."""
+        while unknown := unchecked(self.belief, cell_of(self.next_position())):
+            self.planner.update(block(self.belief, unknown))
+            self.result.blocked_cells += len(unknown)
             if not math.isfinite(self.belief.cost[self.cell]):
                 return self.back_out()  # the block reaches the rover's own place: make room first
             if not self.replan():

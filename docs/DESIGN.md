@@ -10,7 +10,7 @@ A rover drives from a start to a goal on a 1.9 × 2.0 km patch of Jezero crater 
 - **Truth:** the DEM. Only the simulator sees it.
 - **Belief:** what the team thinks the terrain is, and which cells it has checked up close. The rover always plans on the belief.
 - **Sensing.** The rover's mast camera, 2 m above the ground (NASA: Mastcam-Z is mounted at 2 m), sees the heights of the cells within its radius (15 m, our assumption) that are in line of sight: ground behind a crest or at the foot of a drop stays unseen. A helicopter scan looks down and sees its whole strip, far ahead. A cell's cost and hazard become known once its own height and all heights within two cells of it have been seen, because slope, roughness and step are computed from those; they are then taken from the truth directly (recomputing them from stitched truth/prior heights would put a fake cliff at the seam). Scouting can only help because belief ≠ truth.
-- **Ground the rover could not check.** Cells within the sensing radius whose cost stays unknown because something hid them keep the orbital estimate for planning, like ground out of range. But the rover never puts its body on such ground: if its next step would, the cells are blocked until somebody sees them, and it plans again. This is our assumption, and it can favour scouting, since a scan from above removes hidden ground. On these patches little is hidden: from a 2 m mast 96–100 % of the cells within 15 m are visible on average. Two sensitivity variants show what the assumption does: line of sight switched off, and hidden ground priced at 3.0 for planning (Perseverance's navigation software is described as giving ground it has not imaged a finite cost above that of flat ground: Abcouwer et al. 2020, arXiv:2011.06022; they give no value).
+- **Ground the rover could not check.** Cells within the sensing radius whose cost stays unknown because something hid them keep the orbital estimate for planning, like ground out of range. But the rover never puts its body on ground whose cost and hazard are not known, whether it was hidden or part of its two-cell surroundings lies out of range: if its next step would, the cells are blocked until they are known, and it plans again. This is our assumption, and it can favour scouting, since a scan from above removes hidden ground. It also sets a least sensing radius: the cells under the body after a step lie up to 2.83 m away (two cells diagonally) and judging them needs heights two more cells out, so under 5.66 m the rover cannot check any diagonal step and does not get away from its start (Experiment 2 therefore stops at 6 m). On these patches little is hidden: from a 2 m mast 96–100 % of the cells within 15 m are visible on average. Two sensitivity variants show what the assumption does: line of sight switched off, and hidden ground priced at 3.0 for planning (Perseverance's navigation software is described as giving ground it has not imaged a finite cost above that of flat ground: Abcouwer et al. 2020, arXiv:2011.06022; they give no value).
 
 ### The prior (initial belief)
 The prior is an orbital height map passed through the same traversability function as the truth.
@@ -56,11 +56,12 @@ Kinematic: a flight is a chain of straight legs at constant speed plus a fixed t
 until the rover reaches the goal or the step limit:
     rover senses nearby cells in line of sight   -> belief update
     (its own place found to be no-go: back out along its track)
-    replan on the updated belief (D* Lite or A*)
+    replan on the updated belief (D* Lite)
     if the helicopter's battery is full and a target is in reach:
         fly to the target, scan, land on a known pad   -> belief update
+        (the scan shows its own place to be no-go: back out along its track)
         replan again
-    hidden ground under its next step: block it, replan
+    unchecked ground under its next step: block it, replan
     rover drives 1 m straight towards the furthest reachable point of its route;
     a true hazard under its body is a risk event
 ```
