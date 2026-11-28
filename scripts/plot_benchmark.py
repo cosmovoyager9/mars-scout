@@ -27,7 +27,7 @@ INK, MUTED, GRID = "#1f1f1e", "#6b6a64", "#e4e3de"
 def draw_rows(ax: plt.Axes, rows: list[tuple[str, dict, dict, str]]) -> None:
     """One labelled row per (label, missions, reference, correction): both strategies' difference against no
     helicopter."""
-    for y, (label, missions, reference, correction) in enumerate(rows):
+    for y, (_, missions, reference, correction) in enumerate(rows):
         for offset, (strategy, (colour, marker, name)) in zip((-0.16, 0.16), STRATEGIES.items()):
             stats = paired_stats(
                 missions, next(iter(reference)), (strategy, correction), ("none", correction), reference

@@ -30,7 +30,7 @@ Read the intervals with care: the 50 routes of a patch cross the same 2 km of gr
 
 ## Status
 
-Done: terrain, traversability, belief with line-of-sight sensing, D* Lite planning with straight-leg routes, mission loop, helicopter, scouting strategies, benchmark, sensitivity runs and Experiment 2 on three patches, Gazebo world of the landing and rough patches, a driving rover and a kinematic helicopter in it, ROS 2 nodes that run a mission in Gazebo with RViz, a demo mission (`demo.launch.py`). Still to come: a Docker image and the recorded video. Future work, not planned for this version: wheel slip, position estimation with an EKF, path-following controllers.
+Done: terrain, traversability, belief with line-of-sight sensing, D* Lite planning with straight-leg routes, mission loop, helicopter, scouting strategies, benchmark, sensitivity runs and Experiment 2 on three patches, Gazebo world of the landing and rough patches, a driving rover and a kinematic helicopter in it, ROS 2 nodes that run a mission in Gazebo with RViz, a demo mission (`demo.launch.py`). Still to come: the recorded video. Future work, not planned for this version: wheel slip, position estimation with an EKF, path-following controllers.
 
 ## Setup
 
@@ -41,17 +41,10 @@ pip install -e ".[dev]"
 pytest
 ```
 
-Terrain data (needs GDAL; ~170 MB per patch, see `docs/DATA.md`):
+Terrain data (needs GDAL; about 600 MB of downloads; the commands per patch are in `docs/DATA.md`):
 
 ```bash
-bash scripts/fetch_dem.sh                                                                  # landing patch
-python scripts/prepare_dem.py data/raw/jezero_landing_2km.tif data/processed/jezero_landing.npz
-bash scripts/fetch_dem.sh data/raw/jezero_rough_2km.tif 4581325 1096525 4583325 1094525    # rough patch
-python scripts/prepare_dem.py data/raw/jezero_rough_2km.tif data/processed/jezero_rough.npz
-bash scripts/fetch_dem.sh data/raw/jezero_rugged_2km.tif 4579325 1097525 4581325 1095525   # rugged patch
-python scripts/prepare_dem.py data/raw/jezero_rugged_2km.tif data/processed/jezero_rugged.npz
-bash scripts/fetch_ctx.sh              # CTX DEM, 90 MB
-python scripts/prepare_ctx_prior.py    # the orbital map of the three patches, as the rover's prior
+bash scripts/fetch_all.sh    # the three patches and the CTX DEM, fetched and prepared
 ```
 
 ### With Docker instead
@@ -128,3 +121,7 @@ python scripts/find_demo_route.py                        # how that route was fo
 The code and documentation in this repository are under the MIT License (see [`LICENSE`](LICENSE)), © 2026 Nihareeka Kumar.
 
 Not covered and not included: NASA/JPL-Caltech's rover and helicopter 3D models (downloaded by `scripts/fetch_models.sh` from NASA/JPL's own repository; credit and terms in [`docs/DATA.md`](docs/DATA.md)) and the terrain data (same file).
+
+## Acknowledgements
+
+Built with help from AI coding tools.

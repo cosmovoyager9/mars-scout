@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Download NASA/JPL's Perseverance and Ingenuity 3D models (URDF + meshes, 67 MB unpacked)
+# Download NASA/JPL's Perseverance and Ingenuity 3D models (URDF + meshes, 65 MB unpacked)
 # into data/models/m2020-urdf-models. They are not committed: NASA/JPL's repository has no
 # license file. Credit and terms: docs/DATA.md.
 set -euo pipefail

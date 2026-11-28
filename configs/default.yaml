@@ -68,7 +68,6 @@ scouting:
 benchmark:                   # rules: docs/ANALYSIS_PLAN.md
   pairs_seed: 2026
   pairs: 50                  # start/goal pairs per patch, the same for every strategy and planner
-  sensitivity_pairs: 15      # the first 15 of them
   min_distance_m: 1000.0     # straight-line distance between start and goal
   max_distance_m: 1500.0
   clear_radius_m: 5.0        # our assumption: no true hazard this close to a start or goal

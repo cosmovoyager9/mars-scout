@@ -14,9 +14,9 @@ import numpy as np
 
 ROS_SETUP = "/opt/ros/jazzy/setup.bash"
 SYSTEMS = Path(__file__).resolve().parents[1] / "gazebo" / "systems"  # our Gazebo plugins
-# Physics settings of every world: 1 ms steps and the PGS contact solver. With the engine's default solver
-# (Dantzig)
-# the standing rover slid down slopes of 29 degrees that wheel friction 1 holds to 45 (docs/GAZEBO.md).
+# Physics settings of every world: 1 ms steps and the PGS contact solver. With the engine's default
+# solver (Dantzig) the standing rover slid down slopes of 29 degrees that wheel friction 1 holds to 45
+# (docs/GAZEBO.md).
 PHYSICS = (
     '<physics name="{name}" type="ignored"><max_step_size>0.001</max_step_size>'
     "<real_time_factor>{factor}</real_time_factor>"

@@ -22,14 +22,14 @@ The prior is an orbital height map passed through the same traversability functi
 
 Fairness: the prior never depends on start, goal or routes, and every strategy gets the identical prior. Its error rates are measured, not assumed (`scripts/prior_stats.py`).
 
-Truth against the CTX prior on the rough patch (the same picture for the landing patch: [landing_prior_vs_truth.png](figures/landing_prior_vs_truth.png)). The prior keeps the large slopes and loses almost all the small hazards:
+Truth against the CTX prior on the rough patch (the same picture for the other patches: [landing_prior_vs_truth.png](figures/landing_prior_vs_truth.png), [rugged_prior_vs_truth.png](figures/rugged_prior_vs_truth.png)). The prior keeps the large slopes and loses almost all the small hazards:
 
 ![Rough patch: truth and CTX prior](figures/rough_prior_vs_truth.png)
 
 ## Traversability
 Per cell: slope, roughness (RMS deviation from the local 3 × 3 mean), and step (largest height jump to a neighbour that the slope just before and just after it doesn't explain, so a ledge or a rock reads at its full height and an even slope at 0). A cell is a hazard if any exceeds its limit: slope 30° and step 0.40 m (NASA's Perseverance rover page: drivers' tilt limit, climbable rock height); roughness 0.20 m. The roughness limit is our choice, set by what the height map can resolve: the HiRISE team gives its DTMs a "vertical precision in the tens of centimeters" (uahirise.org/dtm/about.php; no figure is published for this mosaic), so smaller bumps may be map noise. Sensitivity runs use 0.10 m (the first run's limit) and 0.05 m (below the map's stated precision). Cost = 1 + slope/30° + roughness/0.20 m, infinite on hazards.
 
-Hazard cells on the rough patch (`scripts/patch_stats.py`; the landing patch, [landing_hazards.png](figures/landing_hazards.png), is almost empty):
+Hazard cells on the rough patch (`scripts/patch_stats.py`; the landing patch, [landing_hazards.png](figures/landing_hazards.png), is almost empty; the rugged patch: [rugged_hazards.png](figures/rugged_hazards.png)):
 
 ![Rough patch: hazard cells](figures/rough_hazards.png)
 
