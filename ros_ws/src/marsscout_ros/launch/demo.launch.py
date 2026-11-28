@@ -5,7 +5,7 @@
 
 The planned route first runs towards a field of hazards the orbital map does not show. The
 helicopter scans across it before the rover moves, and the route goes around. How the stretch
-was found: scripts/find_demo_routes.py and scripts/find_demo_stretch.py (docs/ROS.md, "Demo").
+was found: scripts/find_demo_route.py (docs/ROS.md, "Demo").
 The rover drives at 10 times its real top speed; RViz says so.
 """
 

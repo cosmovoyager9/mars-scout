@@ -54,6 +54,19 @@ bash scripts/fetch_ctx.sh              # CTX DEM, 90 MB
 python scripts/prepare_ctx_prior.py    # the orbital map of the three patches, as the rover's prior
 ```
 
+### With Docker instead
+
+The core simulation and the benchmark (no ROS, no Gazebo) in a container, with GDAL included:
+
+```bash
+docker build -t mars-scout .
+mkdir -p data results
+RUN="docker run --rm --user $(id -u):$(id -g) -v $PWD/data:/app/data -v $PWD/results:/app/results mars-scout"
+$RUN pytest                                                   # the tests; they need no terrain data
+$RUN bash scripts/fetch_all.sh                                # all terrain data, once (about 600 MB of downloads)
+$RUN python scripts/run_benchmark.py --name smoke --pairs 3   # quick check; any command from "Run" works the same way
+```
+
 ## Run
 
 ```bash

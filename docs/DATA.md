@@ -7,7 +7,7 @@ Nothing under `data/` is committed. Every file can be rebuilt with the scripts b
 - **Product:** Mars 2020 Terrain Relative Navigation HiRISE DTM Mosaic (USGS Astrogeology, 2020), https://astrogeology.usgs.gov/search/map/mars_2020_terrain_relative_navigation_hirise_dtm_mosaic
 - **File:** `JEZ_hirise_soc_006_DTM_MOLAtopography_DeltaGeoid_1m_Eqc_latTs0_lon0_blend40.tif` (GeoTIFF, 32-bit, 1 m/pixel, 21400 × 21488 pixels, 1.8 GB).
 - **Use terms:** no access constraints; "please cite authors"; provided without warranty.
-- **Cite:** Fergason, R. L., et al. (2020), Mars 2020 Terrain Relative Navigation Flight Product Generation, 51st LPSC. McEwen, A. S., et al. (2007), JGR 112, E05S04, doi:10.1029/2005JE002605. Dataset doi:10.5066/P9REJ9JN.
+- **Cite:** Fergason, R. L., et al. (2020), Mars 2020 Terrain Relative Navigation Flight Product Generation, 51st LPSC. McEwen, A. S., et al. (2007), JGR 112, E05S02, doi:10.1029/2005JE002605. Dataset doi:10.5066/P9REJ9JN.
 - **Projection:** equirectangular, true scale at the equator (`lat_ts=0`), Mars sphere 3,396,190 m. At Jezero a 1 m map pixel is cos(18.4°) ≈ 0.949 m wide on the ground, so a 2000 × 2000 pixel crop covers 1.90 km × 2.00 km.
 
 We use three 2000 × 2000 pixel crops, cut straight from the online file with GDAL:
