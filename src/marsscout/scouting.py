@@ -1,7 +1,10 @@
 """Scouting strategies: where the helicopter flies to look ahead for the rover.
 
 A flight goes from where the helicopter stands straight to a target on the rover's planned
-route, scanning the ground underneath, then on to the nearest landing pad it knows. A target
+route, scanning the ground underneath, then on to the nearest landing pad it knows that is clear
+of the rover's planned route: no closer to any of its cells (the rover's place and the goal
+among them) than the rover's no-go distance plus the helicopter's own radius. Where it lands,
+it is an obstacle for the rover (belief.park). A target
 is only accepted if a pad known *before* take-off is within reach afterwards; pads found by
 the scan itself can only make the landing leg shorter. The helicopter flies whenever its
 battery is full, so every strategy gets the same number of chances. If no target is in
@@ -20,7 +23,7 @@ from typing import Any
 import numpy as np
 from scipy.ndimage import distance_transform_edt
 
-from marsscout.belief import Belief, Truth, reveal_along
+from marsscout.belief import Belief, Truth, park, reveal_along
 from marsscout.helicopter import Helicopter, can_fly, fly, known_pads, recharge, safe_pads
 from marsscout.planners import Cell
 
@@ -41,8 +44,10 @@ class PadMap:
         return int(row) + self.corner[0], int(col) + self.corner[1]
 
 
-def pad_map(pads: np.ndarray, belief: Belief, center: Cell, heli_cfg: dict[str, Any]) -> PadMap | None:
-    """Known pads within flight range of center; None if there are none."""
+def pad_map(
+    pads: np.ndarray, belief: Belief, center: Cell, heli_cfg: dict[str, Any], plan: list[Cell]
+) -> PadMap | None:
+    """Known pads within flight range of center and clear of the rover's plan; None if there are none."""
     reach = int(heli_cfg["max_range_m"] / belief.terrain.cell_m)
     rows, cols = pads.shape
     box = (
@@ -50,6 +55,15 @@ def pad_map(pads: np.ndarray, belief: Belief, center: Cell, heli_cfg: dict[str, 
         slice(max(0, center[1] - reach), min(cols, center[1] + reach + 1)),
     )
     known = known_pads(pads[box], belief.known[box], belief.terrain.cell_m, heli_cfg)
+    on_plan = np.zeros(known.shape, dtype=bool)
+    plan_rows, plan_cols = (np.array(plan) - (box[0].start, box[1].start)).T
+    inside = (plan_rows >= 0) & (plan_rows < known.shape[0]) & (plan_cols >= 0) & (plan_cols < known.shape[1])
+    on_plan[plan_rows[inside], plan_cols[inside]] = True
+    if on_plan.any():
+        keep_off_m = (
+            belief.footprint["half_width_m"] + belief.footprint["safety_margin_m"] + heli_cfg["radius_m"]
+        )
+        known &= distance_transform_edt(~on_plan) * belief.terrain.cell_m > keep_off_m
     if not known.any():
         return None
     nearest = distance_transform_edt(~known, return_distances=False, return_indices=True)
@@ -116,7 +130,7 @@ class Scout:
         recharge(heli, self.heli_cfg)
         if heli.battery_s < self.heli_cfg["max_flight_s"]:
             return None
-        pads = pad_map(self.pads, belief, heli.cell, self.heli_cfg)
+        pads = pad_map(self.pads, belief, heli.cell, self.heli_cfg, plan)
         if pads is None:
             return None
         targets = candidate_targets(self.cfg["scouting"]["strategy"], belief, plan, heli, self.cfg)
@@ -137,14 +151,14 @@ class Scout:
             revealed = [reveal_along(belief, self.truth, [heli.cell, landing], radius)]
         else:
             revealed = [reveal_along(belief, self.truth, [heli.cell, target], radius)]
-            landing = pad_map(self.pads, belief, heli.cell, self.heli_cfg).pad_near(
+            landing = pad_map(self.pads, belief, heli.cell, self.heli_cfg, plan).pad_near(
                 target
             )  # the scan may have found a nearer pad
             revealed.append(reveal_along(belief, self.truth, [target, landing], radius))
         self.flights.append([heli.cell, target, landing])
         fly(heli, [target, landing], cell_m, self.heli_cfg)
         known, changed = zip(*revealed)
-        return np.concatenate(known), np.unique(np.concatenate(changed))
+        return np.concatenate(known), np.unique(np.concatenate([*changed, park(belief, landing)]))
 
     def catch_up_pad(self, belief: Belief, plan: list[Cell], pads: PadMap) -> Cell | None:
         """A known pad in reach that is clearly closer to the first unseen cell of the rover's plan; None if

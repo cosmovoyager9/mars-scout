@@ -29,6 +29,7 @@ HELI = {
     "max_landing_slope_deg": 10.0,
     "max_landing_step_m": 0.13,
     "pad_radius_m": 2.0,
+    "radius_m": 0.6,
     "scan_radius_m": 7.0,
 }
 SHAPE = (64, 64)
@@ -175,3 +176,21 @@ def test_rover_does_not_step_onto_ground_it_cannot_judge(radius_m: float, drives
     mission = config(start_m=[10.0, 10.0], goal_m=[30.0, 30.0], sensor_radius_m=radius_m)
     result = run_mission(truth, blank_belief(shape, ROVER), mission)
     assert contacts(truth, result) == 0 and result.back_out_steps == 0 and result.reached_goal == drives
+
+
+@pytest.mark.parametrize("strategy", ["fixed_lookahead", "most_unseen"])
+def test_helicopter_lands_clear_of_the_route_and_the_rover_drives_around_it(strategy: str) -> None:
+    hazard = np.zeros(SHAPE, dtype=bool)
+    hazard[30, 10:41] = hazard[15:31, 10] = hazard[15:31, 40] = True
+    truth, belief = truth_of(hazard, footprint=ROVER), blank_belief(SHAPE, ROVER)
+    mission = Mission(truth, belief, config(strategy, start_m=[5.0, 25.0], goal_m=[55.0, 25.0]))
+    keep_off = ROVER["half_width_m"] + ROVER["safety_margin_m"] + HELI["radius_m"]
+    while mission.cell != mission.goal:
+        flights = len(mission.result.flights)
+        assert mission.think()
+        if len(mission.result.flights) > flights:  # just landed: clear of the route it knew, goal included
+            assert min(math.dist(belief.parked, cell) for cell in mission.plan_before_scan) > keep_off
+        mission.move_to(mission.next_position())
+        if belief.parked:  # the body (1.35 m) stays off the helicopter (0.6 m)
+            assert math.dist(mission.position, belief.parked) >= ROVER["half_width_m"] + HELI["radius_m"]
+    assert len(mission.result.flights) >= 2

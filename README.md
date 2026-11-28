@@ -11,18 +11,18 @@ Rover and helicopter 3D models in the Gazebo part: courtesy NASA/JPL-Caltech (do
 
 ## Results
 
-**These numbers come from the re-run of both experiments with a revised model, and they are exploratory.** The experiments were first run on 2026-11-24 and 2026-11-27; the model was then revised with those results in view (the rover got a size, routes became straight legs, sensing got line of sight) and everything was run again. Two faults found in the re-run were fixed afterwards, and one condition was replaced. The full account, with the first run's results, is in [`docs/RESULTS.md`](docs/RESULTS.md) and [`docs/ANALYSIS_PLAN.md`](docs/ANALYSIS_PLAN.md).
+**These numbers come from the re-run of both experiments with a revised model, and they are exploratory.** The experiments were first run on 2026-11-24 and 2026-11-27; the model was then revised with those results in view (the rover got a size, routes became straight legs, sensing got line of sight) and everything was run again. After the re-run, two faults it exposed were fixed, one condition was replaced, and the helicopter and the rover were made to keep clear of each other; then everything was run once more (2026-11-28). The full account, with the results of the earlier runs, is in [`docs/RESULTS.md`](docs/RESULTS.md) and [`docs/ANALYSIS_PLAN.md`](docs/ANALYSIS_PLAN.md).
 
 Benchmark: 50 start/goal pairs on each of three 2 km patches (the gentle landing site, a rough patch and a harder, rugged patch), three strategies (no helicopter, fly a fixed 150 m ahead, fly over the most unseen part of the route), with and without map correction: 900 missions. Numbers are the change in route cost against no helicopter, in % of the cost of the route a rover knowing the true map would drive, with 95 % confidence intervals.
 
-- **Scouting made routes a little cheaper.** On the rough patch with map correction (the question fixed in advance): −1.05 % [−1.61, −0.34] for the fixed look-ahead and −1.71 % [−2.47, −1.12] for most unseen. About 1 % on the other two patches.
+- **Scouting made routes a little cheaper.** On the rough patch with map correction (the question fixed in advance): −1.23 % [−1.81, −0.51] for the fixed look-ahead and −1.98 % [−2.72, −1.41] for most unseen. About 1 % on the other two patches.
 - **The two strategies cannot be told apart.** The interval of their difference includes zero on every patch. They fly over much the same ground.
-- **Harder terrain did not increase the benefit.** The rugged patch has 1.7 times the hazard cells of the rough patch and shows the same small effect (−1.49 % [−2.21, −0.90] and −0.96 % [−1.99, +0.20]).
+- **Harder terrain did not increase the benefit.** The rugged patch has 1.7 times the hazard cells of the rough patch and shows the same small effect (−1.44 % [−2.14, −0.90] and −1.33 % [−2.04, −0.69]).
 - **Map correction helps.** The orbital map cannot see metre-scale roughness, so unseen ground looks cheaper than it is; map correction adds what the robots have learned about that to all unseen ground. Without it the benefit is smaller, and four of six intervals include zero.
 - **Nothing can be said about safety.** No mission failed and none put a hazard under the rover's body.
-- Thirteen sensitivity runs (15 pairs each) pointed the same way in 44 of 52 comparisons, with wide intervals.
+- Thirteen sensitivity runs (15 pairs each) pointed the same way in 42 of 52 comparisons, with wide intervals. One of three simulated orbital maps showed no benefit.
 
-**Experiment 2 (designed after seeing the first results): when does scouting pay off?** With a shorter sensing radius for the rover (15 m, 10 m, 6 m) the benefit grew on the rough patch with map correction, from 1.0–1.7 % to 2.5–2.8 %, and the planned test supported "more benefit with shorter sight" for both strategies there. The landing patch showed the same trend; the rugged patch showed none. The shortest radius was planned as 5 m; it became 6 m after the 5 m runs showed that a rover of this size cannot check the ground under its next step with less than 5.66 m.
+**Experiment 2 (designed after seeing the first results): when does scouting pay off?** With a shorter sensing radius for the rover (15 m, 10 m, 6 m) the benefit grew on the rough patch with map correction, from 1.2–2.0 % to 2.7–2.9 %, and the planned test supported "more benefit with shorter sight" for both strategies there. The landing patch showed the same trend; the rugged patch showed none. The shortest radius was planned as 5 m; it became 6 m after the 5 m runs showed that a rover of this size cannot check the ground under its next step with less than 5.66 m.
 
 ![Benefit of scouting against the rover's sensing radius](docs/figures/experiment2_radius.png)
 
@@ -106,7 +106,7 @@ python scripts/find_demo_route.py                        # how that route was fo
 | `tests/` | pytest tests |
 | `configs/` | YAML settings (limits, prior, mission, helicopter, benchmark, sensitivity variants, Gazebo robot physics) |
 | `scripts/` | Data preparation, statistics, mission and benchmark runs, plots, Gazebo world |
-| `gazebo/` | Template of the Gazebo world file; our Gazebo plugin (rover differential) |
+| `gazebo/` | Template of the Gazebo world file; our Gazebo plugins (rover differential, view point for the follow camera) |
 | `ros_ws/src/marsscout_ros/` | ROS 2 package: mission, rover driver and helicopter pilot nodes, launch file, RViz layout |
 | `docs/` | Design, results, data notes, figures |
 

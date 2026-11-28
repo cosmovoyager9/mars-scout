@@ -47,7 +47,7 @@ ARGUMENTS = {
     "speed": ("", "rover top speed in m/s (default: the real rover's, from configs/gazebo_rover.yaml)"),
     "note": ("", "a line of text shown in RViz above the route"),
     "follow": ("false", "the Gazebo window's camera follows the rover"),
-    "follow_offset": ("x: -6, y: 6, z: 4.5", "where that camera sits relative to the rover, metres"),
+    "follow_offset": ("x: -6, y: 6, z: 4.5", "where that camera sits from the rover, metres east, north, up"),
     "window": ("true", "show the Gazebo window"),
     "rviz": ("true", "show RViz"),
 }
@@ -119,14 +119,14 @@ def setup(context):
     )
     label = "\n".join([*([value["note"]] if value["note"] else []), *faster])
 
-    # The window's camera tracking plugin takes its target through two services. It drops a target that is not
-    # in
-    # its scene yet, so: wait for the rover, ask until the window answers, and ask once more when its scene
-    # has caught up.
+    # The window's camera tracking plugin takes its target through two services. It keeps the camera fixed in
+    # the target's own frame, so the target is not the rover (the view would turn and tilt with it) but the
+    # view point the mission node keeps at the rover's place. The plugin drops a target that is not in its
+    # scene yet, so: wait for the rover, ask until the window answers, and ask once more when its scene has
+    # caught up.
     ask = "gz service --timeout 2000 --reptype gz.msgs.Boolean"
-    target = (
-        f"{ask} -s /gui/follow --reqtype gz.msgs.StringMsg --req 'data: \"rover\"' 2>/dev/null | grep -q true"
-    )
+    target = f"{ask} -s /gui/follow --reqtype gz.msgs.StringMsg --req 'data: \"view_point\"' 2>/dev/null"
+    target += " | grep -q true"
     offset = f"{ask} -s /gui/follow/offset --reqtype gz.msgs.Vector3d --req '{value['follow_offset']}'"
     offset += " > /dev/null 2>&1"
     follow = (

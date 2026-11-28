@@ -26,7 +26,8 @@ neighbours' heights lie beyond a short sensing range), they are blocked (`block`
 hazards until they are known: seen by the rover from another place, or by the helicopter.
 
 The planner's cost is the ground's cost plus the inflation of the hazards believed so far
-(traversability.inflation): a newly found hazard also makes the ground around it no-go.
+(traversability.inflation): a newly found hazard also makes the ground around it no-go. The cell
+the landed helicopter stands on (`park`) counts as one, so the rover drives around the helicopter.
 """
 
 from __future__ import annotations
@@ -77,6 +78,7 @@ class Belief:
         )  # looked towards but not seen, and nobody has seen them since
         self.hidden = np.zeros(shape, dtype=bool)  # cells whose cost is unknown because of a shadow
         self.blocked = np.zeros(shape, dtype=bool)  # cells the rover will not drive onto; count as hazards
+        self.parked: tuple[int, int] | None = None  # the cell the landed helicopter stands on: an obstacle
         self.extra = inflation(self.hazard, self.terrain.cell_m, **self.footprint)
         self.cost = (
             self.ground + self.extra
@@ -243,6 +245,10 @@ def refresh_cost(belief: Belief, box: tuple[slice, slice]) -> np.ndarray:
         slice(area[1].start - around[1].start, area[1].stop - around[1].start),
     )
     believed = belief.hazard[around] | belief.blocked[around]
+    if belief.parked is not None:
+        row, col = belief.parked[0] - around[0].start, belief.parked[1] - around[1].start
+        if 0 <= row < believed.shape[0] and 0 <= col < believed.shape[1]:
+            believed[row, col] = True
     belief.extra[area] = inflation(believed, belief.terrain.cell_m, **belief.footprint)[inner]
     belief.hidden[area] = (
         maximum_filter(belief.shadow[around], size=2 * SUPPORT + 1, mode="constant")[inner]
@@ -279,6 +285,15 @@ def block(belief: Belief, cells: list[tuple[int, int]]) -> np.ndarray:
     rows, cols = np.array(cells).T
     belief.blocked[rows, cols] = True
     return refresh_cost(belief, (slice(rows.min(), rows.max() + 1), slice(cols.min(), cols.max() + 1)))
+
+
+def park(belief: Belief, cell: tuple[int, int] | None) -> np.ndarray:
+    """The helicopter now stands on `cell` (None: nowhere on the ground). The rover keeps off it as off a
+    hazard. Returns the cells whose planning cost changed."""
+    spots = [spot for spot in (belief.parked, cell) if spot is not None]
+    belief.parked = cell
+    changed = [refresh_cost(belief, (slice(row, row + 1), slice(col, col + 1))) for row, col in spots]
+    return np.unique(np.concatenate(changed)) if changed else np.empty(0, dtype=np.int64)
 
 
 def reveal_along(

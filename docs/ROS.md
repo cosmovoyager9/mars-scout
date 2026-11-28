@@ -20,7 +20,7 @@ Each time, in a terminal without `.venv` activated:
 | `strategy` | `most_unseen` | `none`, `fixed_lookahead` or `most_unseen` |
 | `map_correction` | `corrected` | `uncorrected` or `corrected` |
 | `speed` | the real rover's | rover top speed in m/s. The default is read from `configs/gazebo_rover.yaml` (0.0422 m/s, 152 m/h); `0.5` is about 12 times faster and is not realistic |
-| `follow` | `false` | the Gazebo window's camera follows the rover (`follow_offset`: where it sits relative to the rover, default 6 m west, 6 m north, 4.5 m up) |
+| `follow` | `false` | the Gazebo window's camera follows the rover (`follow_offset`: where it sits from the rover, default 6 m west, 6 m north, 4.5 m up, in the world's directions) |
 | `note` | empty | a line of text shown in RViz above the route |
 | `window`, `rviz` | `true` | show the Gazebo window / RViz |
 
@@ -35,7 +35,7 @@ A 173 m drive on the rough patch, from cell (417, 700) to (534, 828), with the r
 
 **The route was chosen because scouting changes it; it is an illustration, not a result.** It is a stretch of benchmark pair 15 of the rough patch, the pair where scouting lowered the route cost most in the first benchmark run (`python scripts/find_demo_routes.py`). With the core library alone (`python scripts/find_demo_stretch.py --start 417 700 --goal 534 828`), the rover without a helicopter works its way through the hazard field and the scouted route costs far less; the figures are in `results/demo_stretch.txt`.
 
-Checked in Gazebo on 2026-11-27 without windows (`results/ros/pair15_stretch_10x.json`): goal reached after 182.1 m and 544 s of simulated time, 2 flights (199 m flown), no stray, no back-out, route cost along the track 303.2. No hazard came under the rover's body, counted as in the benchmark with a disc of its 1.35 m half-width around its centre; its corners reach 1.9 m, so this does not prove that no corner touched hazard ground. One run, at ten times real speed.
+Checked in Gazebo on 2026-11-28 without windows (`results/ros/pair15_stretch_10x.json`): goal reached after 184.2 m and 550 s of simulated time, 2 flights (199 m flown), no stray, no back-out, route cost along the track 291.8. No hazard came under the rover's body, counted as in the benchmark with a disc of its 1.35 m half-width around its centre; its corners reach 1.9 m, so this does not prove that no corner touched hazard ground. The rover stayed at least 4.0 m from the helicopter wherever it stood (from the recorded poses). One run, at ten times real speed. In the run of 2026-11-27, before the helicopter kept clear of the route, it had landed on the route 3.6 m from the goal and the rover passed 0.6 m from it.
 
 How well the rover held its line, over five recorded runs of this stretch and a gentler one, (559, 912) → (695, 1015), during the changes of that day: while driving a leg it was at most 0.23–0.37 m from it (median 0.01–0.02 m, 95 % 0.12–0.18 m; from the recorded poses and plans). The mission's own measure (`off_line_m` in the summary), which also counts the moments right after the plan changes and the rover is not yet on its new leg, peaked at 0.22–0.87 m. The planner's 0.40 m safety margin was chosen with the first figure in view; it is not a bound on either.
 
@@ -93,7 +93,8 @@ Frame `map` is the Gazebo world frame (x east, y north). RViz is flat: heights t
 - **Perfect localisation:** the nodes use Gazebo's true rover pose. An estimator comes later (EKF step).
 - **Perfect sensing, as in the core library:** "seeing" copies the truth map into the belief around the rover and under a flight; no camera is simulated.
 - **A flight is instant for the mission and takes time only in Gazebo:** the belief gets the whole scan when the flight is decided; the rover waits and RViz shows the scan when the helicopter has landed.
-- **The helicopter starts 4 m east of the rover** instead of on the same cell, so the two models don't overlap.
+- **The helicopter starts 4 m east of the rover** instead of on the same cell, so the two models don't overlap. The mission knows it stands there: it is an obstacle for the rover from the start, as after every landing.
+- **The window's camera follows a point, not the rover's body.** Gazebo's follow camera is fixed in its target's own frame, so following the rover made the view turn, pitch and roll with it: the rover seemed never to turn, and the picture lurched on bumps. The mission node spawns an invisible `view_point` model that a small plugin (`gazebo/systems/view_point.py`) keeps at the rover's position with the world's axes; the camera follows that.
 - **Scoring on the true track.** Distance, route cost (metres × the true cost of the ground under the rover's centre) and hazard entries (a true hazard closer than the 1.35 m half-width, as in the benchmark) are measured on the rover's true position; the summary also gives its distance from the leg it was on (`off_line_m`).
 - **The rover's body is a disc** of its half-width for hazards, as in the core library.
 - **A rover that cannot hold its route** (it finds itself on ground it knew to be no-go) backs out, gives that passage up and plans another way; after five such strays the mission ends as failed.

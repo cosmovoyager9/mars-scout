@@ -55,6 +55,9 @@ helicopter:
   max_landing_slope_deg: 10.0  # our assumption
   max_landing_step_m: 0.13     # NASA Ingenuity press kit: landing-leg clearance 0.13 m
   pad_radius_m: 2.0            # our assumption: ground within this distance of the landing point must be safe
+  radius_m: 0.6                # NASA Ingenuity landing press kit: "two 4-foot-long (1.2-meter-long) counter-rotating
+                               # rotors". It does not land closer to the rover's planned route than the rover's
+                               # no-go distance plus this
   scan_radius_m: 10.0          # our assumption: half-width of the ground strip the downward camera reveals in flight
 
 scouting:

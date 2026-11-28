@@ -1,19 +1,20 @@
 # Results
 
-**These are the results of the re-run of both experiments (2026-11-27 and 2026-11-28) with the revised model. They are exploratory, not a confirmation.** Both experiments were first run on 2026-11-24 and 2026-11-27. The model was then revised with those first results in view (the rover got a size, routes became straight legs, sensing got line of sight, and more: `ANALYSIS_PLAN.md`, section 7), and everything was run again once, with the planned analysis. The first run is in Appendix B.
+**These are the results of the re-run of both experiments with the revised model, in its final form of 2026-11-28. They are exploratory, not a confirmation.** Both experiments were first run on 2026-11-24 and 2026-11-27. The model was then revised with those first results in view (the rover got a size, routes became straight legs, sensing got line of sight, and more: `ANALYSIS_PLAN.md`, section 7), and everything was run again once, with the planned analysis. The first run is in Appendix C.
 
-Two more changes were made after the re-run's own results had been seen (`ANALYSIS_PLAN.md`, section 8; details in Appendix A):
+Three more changes were made after the re-run's own results had been seen (`ANALYSIS_PLAN.md`, sections 8 and 9):
 
-- Two faults that the re-run exposed were fixed. A check on 108 missions gave rows identical to the re-run's, so only the results named in Appendix A changed.
-- The shortest sensing radius of Experiment 2 is 6 m, not the planned 5 m. With 5 m the rover cannot check the ground under its next step, so 5 m is not a valid condition.
+- Two faults that the re-run exposed were fixed (Appendix B).
+- The shortest sensing radius of Experiment 2 is 6 m, not the planned 5 m. With 5 m the rover cannot check the ground under its next step, so 5 m is not a valid condition (Appendix B).
+- The helicopter and the rover now keep clear of each other. Before, the helicopter often landed on the rover's route and the rover drove past it or over its place. That changed almost every mission with a helicopter, so all 3,858 missions were run again on 2026-11-28. The numbers below are from that last run; the ones before it are in Appendix A. The conclusions are the same.
 
 In short:
 
-- **Scouting made routes a little cheaper:** by 1.0–1.7 % of the reference route's cost on the rough patch with map correction (the primary question), and by about 1 % on the other two patches.
+- **Scouting made routes a little cheaper:** by 1.2–2.0 % of the reference route's cost on the rough patch with map correction (the primary question), and by about 1 % on the other two patches.
 - **The two strategies cannot be told apart.**
 - **Harder terrain did not increase the benefit.** The rugged patch has more hazards than the rough one and shows the same small effect.
-- **A rover that sees less far gains more from scouting** on the rough and landing patches (up to 2.5–2.8 % at 6 m). The rugged patch shows no such trend.
-- **Nothing can be said about safety:** no mission of the final runs failed or put a hazard under the rover.
+- **A rover that sees less far gains more from scouting** on the rough and landing patches (up to 2.7–2.9 % at 6 m). The rugged patch shows no such trend.
+- **Nothing can be said about safety:** no mission failed or put a hazard under the rover.
 
 ## How to read the numbers
 
@@ -52,38 +53,38 @@ Route cost against no helicopter:
 
 | Patch | Map | Fixed look-ahead | Most unseen | Most unseen against fixed look-ahead |
 |---|---|---|---|---|
-| rough | corrected (**primary**) | −1.05 % [−1.61, −0.34] | −1.71 % [−2.47, −1.12] | −0.66 % [−1.66, +0.07] |
-| rough | uncorrected | −0.57 % [−1.54, +0.54] | −0.97 % [−1.71, −0.38] | −0.40 % [−1.41, +0.36] |
-| rugged | corrected | −1.49 % [−2.21, −0.90] | −0.96 % [−1.99, +0.20] | +0.52 % [−0.35, +1.74] |
-| rugged | uncorrected | −0.18 % [−0.77, +0.54] | −0.30 % [−1.05, +0.51] | −0.12 % [−0.66, +0.34] |
-| landing | corrected | −0.91 % [−1.13, −0.69] | −1.02 % [−1.23, −0.81] | −0.11 % [−0.28, +0.07] |
-| landing | uncorrected | −0.44 % [−0.76, −0.10] | −0.23 % [−0.51, +0.06] | +0.21 % [−0.06, +0.48] |
+| rough | corrected (**primary**) | −1.23 % [−1.81, −0.51] | −1.98 % [−2.72, −1.41] | −0.74 % [−1.82, +0.03] |
+| rough | uncorrected | −0.75 % [−1.70, +0.34] | −0.93 % [−1.72, −0.35] | −0.18 % [−1.17, +0.58] |
+| rugged | corrected | −1.44 % [−2.14, −0.90] | −1.33 % [−2.04, −0.69] | +0.11 % [−0.27, +0.53] |
+| rugged | uncorrected | −0.06 % [−0.77, +0.74] | −0.11 % [−0.67, +0.55] | −0.06 % [−0.58, +0.41] |
+| landing | corrected | −1.02 % [−1.24, −0.79] | −0.90 % [−1.10, −0.70] | +0.12 % [−0.06, +0.31] |
+| landing | uncorrected | −0.28 % [−0.58, +0.02] | −0.40 % [−0.73, −0.06] | −0.11 % [−0.39, +0.14] |
 
 What this shows:
 
-- **Primary question (rough patch, map corrected): a small benefit.** Both intervals lie below 0. In cost units the routes were 17.9 and 28.6 cheaper. Without a helicopter the rover wasted 6.5 % against the reference route, so there was not much to gain.
-- **The two strategies cannot be told apart.** Every interval in the last column includes 0. Most unseen looks better on the rough patch and fixed look-ahead on the rugged one; neither difference is shown. The two fly over much the same ground: 79–82 % of what fixed look-ahead scanned, most unseen scanned too (`scripts/diagnose_strategies.py`).
-- **Harder terrain did not increase the benefit.** The rugged patch has 1.7 times the hazard cells of the rough patch, yet with map correction its effect is the same size (−1.49 % and −0.96 %, the second interval including 0), and without map correction it shows none. On the rugged patch the helicopter also flew less often (about 8 flights per mission against 10–12 on the rough patch): only 14 % of its ground is a safe landing pad, against 28 % on the rough patch.
-- **Map correction helps scouting.** With it, all six comparisons point to cheaper routes and five intervals exclude 0. Without it, all six means are below 0 but only two intervals exclude 0.
-- **The first run's negative result did not come back.** The first run had scouting making routes costlier without map correction (Appendix B). Its own later check had already traced that to how route length was counted on the grid; with straight-leg routes it is gone.
+- **Primary question (rough patch, map corrected): a small benefit.** Both intervals lie below 0. In cost units the routes were 20.7 and 33.3 cheaper. Without a helicopter the rover wasted 6.5 % against the reference route, so there was not much to gain.
+- **The two strategies cannot be told apart.** Every interval in the last column includes 0. Most unseen looks better on the rough patch (its interval ends at +0.03); the difference is not shown. The two fly over much the same ground: 80 % of what fixed look-ahead scanned, most unseen scanned too (`scripts/diagnose_strategies.py`).
+- **Harder terrain did not increase the benefit.** The rugged patch has 1.7 times the hazard cells of the rough patch, yet with map correction its effect is the same size (−1.44 % and −1.33 %), and without map correction it shows none. On the rugged patch the helicopter also flew less often (about 8 flights per mission against 10–12 on the rough patch): only 14 % of its ground is a safe landing pad, against 28 % on the rough patch.
+- **Map correction helps scouting.** With it, all six comparisons point to cheaper routes and all six intervals exclude 0. Without it, all six means are below 0 but only two intervals exclude 0.
+- **The first run's negative result did not come back.** The first run had scouting making routes costlier without map correction (Appendix C). Its own later check had already traced that to how route length was counted on the grid; with straight-leg routes it is gone.
 
 Map corrected against uncorrected, same strategy:
 
 | Patch | No helicopter | Fixed look-ahead | Most unseen |
 |---|---|---|---|
-| rough | −0.19 % [−0.35, −0.05] | −0.67 % [−1.62, +0.15] | −0.93 % [−1.27, −0.59] |
-| rugged | −0.01 % [−0.81, +0.77] | −1.32 % [−2.06, −0.71] | −0.68 % [−1.67, +0.44] |
-| landing | −0.08 % [−0.15, −0.00] | −0.55 % [−0.83, −0.29] | −0.87 % [−1.12, −0.62] |
+| rough | −0.19 % [−0.35, −0.05] | −0.67 % [−1.65, +0.21] | −1.23 % [−1.74, −0.78] |
+| rugged | −0.01 % [−0.81, +0.77] | −1.40 % [−2.25, −0.62] | −1.23 % [−2.17, −0.40] |
+| landing | −0.08 % [−0.15, −0.00] | −0.81 % [−1.06, −0.58] | −0.58 % [−0.87, −0.29] |
 
 Means of the other metrics (none / fixed look-ahead / most unseen). No intervals were computed for these, so no differences are claimed:
 
 | Metric | Rough, corrected | Rough, uncorrected | Rugged, corrected | Rugged, uncorrected | Landing, corrected | Landing, uncorrected |
 |---|---|---|---|---|---|---|
-| Wasted cost (%) | 6.54 / 5.49 / 4.83 | 6.73 / 6.16 / 5.76 | 6.88 / 5.39 / 5.91 | 6.89 / 6.71 / 6.59 | 3.77 / 2.86 / 2.75 | 3.85 / 3.41 / 3.63 |
-| Wasted length (%) | 1.66 / 1.32 / 1.14 | 1.81 / 1.41 / 1.24 | 2.54 / 1.81 / 2.21 | 2.75 / 2.68 / 2.43 | 0.28 / −0.13 / −0.05 | 0.41 / −0.02 / −0.01 |
-| Risk exposure (m of route on ground above 2/3 of a limit) | 90.5 / 95.0 / 83.8 | 89.0 / 98.6 / 88.4 | 180.3 / 166.3 / 172.4 | 175.3 / 175.4 / 177.7 | 1.4 / 1.5 / 1.1 | 1.3 / 1.4 / 1.4 |
-| Flights per mission | 0 / 12.0 / 9.8 | 0 / 12.3 / 10.2 | 0 / 8.5 / 7.8 | 0 / 8.3 / 7.7 | 0 / 14.9 / 11.2 | 0 / 15.3 / 12.0 |
-| Metres flown | 0 / 1,423 / 1,581 | 0 / 1,415 / 1,626 | 0 / 1,453 / 1,521 | 0 / 1,413 / 1,468 | 0 / 1,297 / 1,640 | 0 / 1,303 / 1,705 |
+| Wasted cost (%) | 6.54 / 5.31 / 4.56 | 6.73 / 5.98 / 5.80 | 6.88 / 5.43 / 5.55 | 6.89 / 6.83 / 6.77 | 3.77 / 2.75 / 2.87 | 3.85 / 3.57 / 3.45 |
+| Wasted length (%) | 1.66 / 1.35 / 1.03 | 1.81 / 1.26 / 1.30 | 2.54 / 1.83 / 1.82 | 2.75 / 2.69 / 2.66 | 0.28 / −0.11 / 0.04 | 0.41 / −0.08 / 0.01 |
+| Risk exposure (m of route on ground above 2/3 of a limit) | 90.5 / 90.1 / 78.5 | 89.0 / 95.7 / 87.4 | 180.3 / 165.8 / 167.0 | 175.3 / 177.8 / 178.3 | 1.4 / 1.4 / 1.1 | 1.3 / 1.4 / 1.2 |
+| Flights per mission | 0 / 11.8 / 9.7 | 0 / 11.8 / 10.0 | 0 / 8.3 / 7.6 | 0 / 8.2 / 7.5 | 0 / 14.5 / 11.2 | 0 / 15.0 / 11.8 |
+| Metres flown | 0 / 1,425 / 1,605 | 0 / 1,425 / 1,645 | 0 / 1,467 / 1,507 | 0 / 1,393 / 1,487 | 0 / 1,338 / 1,633 | 0 / 1,345 / 1,706 |
 
 - Wasted length can be slightly negative: the reference route is best in cost, not in metres.
 - **Failures: 0. Hazards under the body: 0. The run therefore says nothing about whether scouting makes the rover safer**, only about route cost.
@@ -92,7 +93,7 @@ Means of the other metrics (none / fixed look-ahead / most unseen). No intervals
 
 ### Rugged patch without its south-east corner
 
-Planned before the run (`ANALYSIS_PLAN.md`, section 7): the corner of the rugged patch is an evenly steep hillside with streaked slope hazards, which could partly be a flaw in the height map. Without the 4 pairs that have an end there (46 pairs): corrected −1.57 % [−2.32, −0.96] and −0.97 % [−2.04, +0.32]; uncorrected −0.18 % [−0.82, +0.60] and −0.30 % [−1.12, +0.59] (fixed look-ahead, most unseen). The reading is the same as with all 50.
+Planned before the run (`ANALYSIS_PLAN.md`, section 7): the corner of the rugged patch is an evenly steep hillside with streaked slope hazards, which could partly be a flaw in the height map. Without the 4 pairs that have an end there (46 pairs): corrected −1.47 % [−2.22, −0.90] and −1.37 % [−2.17, −0.69]; uncorrected −0.04 % [−0.80, +0.85] and −0.10 % [−0.69, +0.66] (fixed look-ahead, most unseen). The reading is the same as with all 50.
 
 ## Sensitivity runs
 
@@ -102,28 +103,28 @@ One setting changed at a time, rough patch only, the first 15 of the 50 pairs: 1
 
 | Variant | Corrected: fixed | Corrected: most unseen | Uncorrected: fixed | Uncorrected: most unseen |
 |---|---|---|---|---|
-| baseline (first 15 pairs of the main run) | −0.29 [−1.77, +1.75] | −1.48 [−2.40, −0.59] | −0.20 [−1.88, +2.01] | −0.79 [−1.60, −0.02] |
-| roughness limit 0.10 m (baseline 0.20; the first run's limit) | −1.58 [−2.43, −0.79] | −0.23 [−1.91, +2.12] | −0.83 [−1.52, −0.16] | −0.53 [−1.24, +0.19] |
-| roughness limit 0.05 m (below the map's stated precision; 13 pairs) | −1.91 [−2.82, −0.90] | −1.52 [−2.58, −0.43] | −0.17 [−0.86, +0.50] | +0.81 [−0.68, +3.03] |
-| landing slope limit 5° (baseline 10°) | −0.14 [−1.59, +1.95] | −0.17 [−1.48, +1.84] | +0.20 [−1.14, +2.27] | +0.37 [−0.93, +2.40] |
-| landing slope limit 15° | −1.85 [−2.67, −1.09] | −1.75 [−2.55, −0.92] | −1.33 [−2.23, −0.52] | −1.09 [−1.86, −0.36] |
-| pad radius 1 m (baseline 2 m) | −2.04 [−2.92, −1.20] | −1.58 [−2.42, −0.74] | −1.09 [−2.03, −0.24] | −1.08 [−1.92, −0.32] |
-| pad radius 5 m | −1.34 [−1.97, −0.75] | −0.65 [−1.32, −0.01] | −0.78 [−1.61, −0.07] | −0.89 [−1.82, −0.09] |
-| scan half-width 20 m (baseline 10 m) | −1.81 [−3.15, −0.20] | −1.96 [−3.35, −0.30] | −0.49 [−1.61, +0.75] | −0.88 [−2.72, +1.13] |
-| hidden ground priced at 3.0 for planning | −0.91 [−2.46, +1.12] | −2.35 [−3.38, −1.39] | +0.07 [−1.18, +1.74] | −0.46 [−1.35, +0.63] |
-| line of sight switched off | −0.48 [−1.95, +1.55] | −1.20 [−2.02, −0.38] | +0.45 [−0.97, +2.58] | −0.53 [−1.02, −0.02] |
-| simulated prior, seed 0 (baseline: real CTX) | −1.44 [−2.21, −0.64] | −1.21 [−2.07, −0.27] | +1.02 [−0.70, +3.78] | +1.23 [−0.42, +3.51] |
-| simulated prior, seed 1 (run again after fix 1, Appendix A) | −2.43 [−4.77, −1.10] | −1.53 [−2.22, −0.94] | −0.61 [−2.67, +0.90] | +0.05 [−0.83, +0.79] |
-| simulated prior, seed 2 | −1.28 [−1.89, −0.70] | −1.12 [−1.83, −0.47] | −0.23 [−0.68, +0.19] | −0.22 [−0.55, +0.11] |
-| simulated prior, seed 0, block noise 0.5 m (baseline 0.02) | −3.39 [−6.68, −1.07] | −2.40 [−4.23, −1.11] | −2.06 [−5.72, +0.67] | −2.80 [−6.43, −0.25] |
+| baseline (first 15 pairs of the main run) | −0.37 [−1.82, +1.67] | −1.95 [−2.74, −1.17] | −0.20 [−1.72, +1.88] | −0.27 [−0.84, +0.32] |
+| roughness limit 0.10 m (baseline 0.20; the first run's limit) | −0.90 [−1.82, +0.15] | −0.56 [−2.08, +1.71] | −0.54 [−1.24, +0.12] | −0.61 [−1.29, +0.09] |
+| roughness limit 0.05 m (below the map's stated precision; 13 pairs) | −1.63 [−2.62, −0.49] | −1.74 [−2.99, −0.32] | +0.45 [−1.14, +2.81] | +2.01 [−0.14, +4.87] |
+| landing slope limit 5° (baseline 10°) | −0.23 [−1.57, +1.83] | −0.00 [−1.34, +2.01] | +0.17 [−1.35, +2.32] | +0.43 [−0.84, +2.42] |
+| landing slope limit 15° | −2.19 [−3.02, −1.37] | −1.66 [−2.43, −0.91] | −1.41 [−2.23, −0.78] | −1.37 [−2.04, −0.79] |
+| pad radius 1 m (baseline 2 m) | −1.95 [−2.82, −1.11] | −1.88 [−2.62, −1.17] | −1.43 [−2.38, −0.66] | −1.29 [−2.09, −0.60] |
+| pad radius 5 m | −0.94 [−1.49, −0.44] | −0.51 [−1.09, +0.03] | −0.64 [−1.30, −0.08] | −0.77 [−1.62, −0.04] |
+| scan half-width 20 m (baseline 10 m) | −1.52 [−2.72, −0.14] | −1.95 [−3.33, −0.33] | −0.73 [−2.62, +1.09] | −0.86 [−2.54, +0.90] |
+| hidden ground priced at 3.0 for planning | −1.39 [−3.17, +0.69] | −2.28 [−3.29, −1.31] | −0.46 [−1.85, +1.18] | −0.72 [−1.47, −0.03] |
+| line of sight switched off | −0.06 [−1.51, +1.96] | −1.40 [−2.09, −0.74] | +0.43 [−0.91, +2.54] | −0.17 [−0.82, +0.58] |
+| simulated prior, seed 0 (baseline: real CTX) | +0.03 [−1.72, +2.92] | +0.31 [−1.64, +3.37] | +1.44 [−0.29, +4.08] | +1.02 [−0.69, +3.69] |
+| simulated prior, seed 1 | −1.35 [−1.78, −0.90] | −1.58 [−2.33, −0.88] | −1.26 [−3.64, +0.22] | −0.40 [−1.07, +0.23] |
+| simulated prior, seed 2 | −1.30 [−1.97, −0.69] | −1.20 [−1.87, −0.62] | −0.35 [−0.98, +0.18] | −0.45 [−0.98, +0.03] |
+| simulated prior, seed 0, block noise 0.5 m (baseline 0.02) | −2.51 [−4.02, −1.32] | −3.92 [−7.35, −1.50] | −1.15 [−3.09, +0.27] | −2.18 [−5.07, −0.30] |
 
 What I read from this:
 
-- Scouting is cheaper in 44 of the 52 comparisons of the 13 variants: in all 26 with map correction, and in 18 of 26 without.
+- Scouting is cheaper in 42 of the 52 comparisons of the 13 variants: in 23 of 26 with map correction (one more is zero to two decimals), and in 19 of 26 without.
 - No variant is clearly different from the baseline: the intervals overlap.
-- The simulated prior gives the same sign with map correction on all three seeds, so that result does not depend on using the real CTX map.
+- **The simulated prior does not give one answer.** With map correction, seeds 1 and 2 show a benefit of 1.2–1.6 %; seed 0 shows none (+0.03 % and +0.31 %, wide intervals). In the run before the helicopter rules, seed 0 showed a benefit too (Appendix A). With 15 pairs, one seed can go either way.
 - Switching line of sight off, or pricing hidden ground higher, changes little. On these patches little ground is hidden from a 2 m mast.
-- With the roughness limit at 0.05 m, two of the 15 pairs have no route on the true map and were left out. No mission of the final runs failed or had a hazard under the body.
+- With the roughness limit at 0.05 m, two of the 15 pairs have no route on the true map and were left out. No mission failed or had a hazard under the body.
 
 ## Experiment 2: when does scouting pay off?
 
@@ -133,7 +134,7 @@ What I read from this:
 
 **Design:** the rover's sensing radius is 15 m (the main run itself, reused), 10 m or 6 m. Everything else is as in the main run: three patches, the same pairs, three strategies, both map settings. 1,800 new missions; all reached the goal and none had a hazard under the body, so no pair was left out.
 
-**Why 6 m and not the planned 5 m.** Whether a cell is a hazard is known only once the heights two cells around it have been seen. The ground under the rover after a step reaches two cells diagonally from where it stands (2.83 m), so checking it needs heights 5.66 m away. Under that radius the rover cannot check its next step. The 5 m missions of the re-run stepped onto unchecked ground and had a hazard under the body in 158 of 900 missions; they are not a valid condition (Appendix A). 6 m is the next whole metre above the minimum. It was chosen after the 5 m results were seen.
+**Why 6 m and not the planned 5 m.** Whether a cell is a hazard is known only once the heights two cells around it have been seen. The ground under the rover after a step reaches two cells diagonally from where it stands (2.83 m), so checking it needs heights 5.66 m away. Under that radius the rover cannot check its next step. The 5 m missions of the re-run stepped onto unchecked ground and had a hazard under the body in 158 of 900 missions; they are not a valid condition (Appendix B). 6 m is the next whole metre above the minimum. It was chosen after the 5 m results were seen.
 
 ![Experiment 2](figures/experiment2_radius.png)
 
@@ -141,37 +142,37 @@ Route cost against no helicopter:
 
 | Patch | Map | Strategy | 15 m | 10 m | 6 m |
 |---|---|---|---|---|---|
-| rough | corrected (**primary**) | fixed look-ahead | −1.05 % [−1.61, −0.34] | −2.26 % [−2.75, −1.80] | −2.75 % [−3.57, −1.94] |
-| rough | corrected (**primary**) | most unseen | −1.71 % [−2.47, −1.12] | −2.38 % [−3.40, −1.53] | −2.54 % [−3.85, −1.38] |
-| rugged | corrected | fixed look-ahead | −1.49 % [−2.21, −0.90] | −1.18 % [−1.58, −0.75] | −1.07 % [−1.72, −0.40] |
-| rugged | corrected | most unseen | −0.96 % [−1.99, +0.20] | −0.58 % [−1.46, +0.54] | −0.90 % [−1.72, −0.04] |
-| landing | corrected | fixed look-ahead | −0.91 % [−1.13, −0.69] | −1.40 % [−1.70, −1.11] | −1.82 % [−2.14, −1.49] |
-| landing | corrected | most unseen | −1.02 % [−1.23, −0.81] | −1.43 % [−1.70, −1.16] | −1.80 % [−2.11, −1.49] |
-| rough | uncorrected | fixed look-ahead | −0.57 % [−1.54, +0.54] | −0.90 % [−1.65, +0.07] | −0.55 % [−1.45, +0.61] |
-| rough | uncorrected | most unseen | −0.97 % [−1.71, −0.38] | −1.10 % [−2.01, −0.43] | −1.03 % [−2.40, +0.05] |
-| rugged | uncorrected | fixed look-ahead | −0.18 % [−0.77, +0.54] | −0.24 % [−0.93, +0.54] | −0.14 % [−0.95, +0.81] |
-| rugged | uncorrected | most unseen | −0.30 % [−1.05, +0.51] | −0.00 % [−0.58, +0.74] | −0.16 % [−1.08, +0.88] |
-| landing | uncorrected | fixed look-ahead | −0.44 % [−0.76, −0.10] | −0.77 % [−1.11, −0.42] | −1.04 % [−1.41, −0.68] |
-| landing | uncorrected | most unseen | −0.23 % [−0.51, +0.06] | −0.46 % [−0.76, −0.15] | −0.72 % [−1.09, −0.34] |
+| rough | corrected (**primary**) | fixed look-ahead | −1.23 % [−1.81, −0.51] | −2.31 % [−2.81, −1.86] | −2.70 % [−3.58, −1.85] |
+| rough | corrected (**primary**) | most unseen | −1.98 % [−2.72, −1.41] | −2.54 % [−3.44, −1.84] | −2.89 % [−4.20, −1.84] |
+| rugged | corrected | fixed look-ahead | −1.44 % [−2.14, −0.90] | −1.16 % [−1.54, −0.81] | −0.82 % [−1.54, −0.03] |
+| rugged | corrected | most unseen | −1.33 % [−2.04, −0.69] | −0.87 % [−1.47, −0.24] | −1.05 % [−1.63, −0.44] |
+| landing | corrected | fixed look-ahead | −1.02 % [−1.24, −0.79] | −1.44 % [−1.74, −1.14] | −1.83 % [−2.17, −1.48] |
+| landing | corrected | most unseen | −0.90 % [−1.10, −0.70] | −1.34 % [−1.59, −1.10] | −1.78 % [−2.08, −1.48] |
+| rough | uncorrected | fixed look-ahead | −0.75 % [−1.70, +0.34] | −0.87 % [−1.63, +0.16] | −0.44 % [−1.41, +0.81] |
+| rough | uncorrected | most unseen | −0.93 % [−1.72, −0.35] | −1.18 % [−2.03, −0.53] | −1.13 % [−2.54, +0.02] |
+| rugged | uncorrected | fixed look-ahead | −0.06 % [−0.77, +0.74] | −0.05 % [−0.69, +0.69] | −0.04 % [−0.86, +0.92] |
+| rugged | uncorrected | most unseen | −0.11 % [−0.67, +0.55] | +0.14 % [−0.51, +0.89] | +0.17 % [−0.69, +1.16] |
+| landing | uncorrected | fixed look-ahead | −0.28 % [−0.58, +0.02] | −0.75 % [−1.11, −0.38] | −0.98 % [−1.38, −0.57] |
+| landing | uncorrected | most unseen | −0.40 % [−0.73, −0.06] | −0.64 % [−0.98, −0.30] | −0.79 % [−1.16, −0.43] |
 
 **The planned test:** for each pair, the benefit at the shortest radius (6 m) minus the benefit at 15 m (below 0 = more benefit at 6 m). The hypothesis counts as supported for a strategy if the interval lies below 0. The test is the rough patch with map correction; two strategies are two tests, with no correction for that.
 
 | Patch | Map | Fixed look-ahead | Most unseen |
 |---|---|---|---|
-| rough | corrected (**the test**) | −1.70 % [−2.71, −0.78] | −0.82 % [−1.58, −0.02] |
-| rugged | corrected | +0.41 % [−0.39, +1.32] | +0.06 % [−0.96, +1.16] |
-| landing | corrected | −0.91 % [−1.14, −0.68] | −0.78 % [−1.03, −0.54] |
-| rough | uncorrected | +0.02 % [−0.95, +0.96] | −0.06 % [−0.96, +0.80] |
-| rugged | uncorrected | +0.04 % [−0.69, +0.78] | +0.14 % [−0.81, +1.21] |
-| landing | uncorrected | −0.60 % [−0.89, −0.32] | −0.50 % [−0.85, −0.15] |
+| rough | corrected (**the test**) | −1.46 % [−2.47, −0.54] | −0.92 % [−1.71, −0.14] |
+| rugged | corrected | +0.62 % [−0.19, +1.54] | +0.28 % [−0.44, +1.09] |
+| landing | corrected | −0.81 % [−1.07, −0.55] | −0.88 % [−1.15, −0.62] |
+| rough | uncorrected | +0.32 % [−0.69, +1.30] | −0.19 % [−1.06, +0.65] |
+| rugged | uncorrected | +0.02 % [−0.74, +0.76] | +0.28 % [−0.47, +1.08] |
+| landing | uncorrected | −0.70 % [−0.98, −0.42] | −0.39 % [−0.78, −0.02] |
 
 What this shows:
 
-- **The test supports the hypothesis for both strategies on the rough patch**, for most unseen only just (its interval ends at −0.02). Remember that the 6 m radius was chosen after results had been seen and that the intervals are probably too narrow.
-- **On the rough patch with map correction the benefit grows from 1.0–1.7 % at 15 m to 2.5–2.8 % at 6 m.** Most of the rise comes between 15 m and 10 m.
+- **The test supports the hypothesis for both strategies on the rough patch.** Remember that the 6 m radius was chosen after results had been seen and that the intervals are probably too narrow.
+- **On the rough patch with map correction the benefit grows from 1.2–2.0 % at 15 m to 2.7–2.9 % at 6 m.** Most of the rise comes between 15 m and 10 m.
 - **The landing patch shows the same trend**, step by step, with and without map correction.
-- **The rugged patch shows no trend.** Its benefit stays near 1 % at every radius with map correction and near 0 without. So here too, harder ground did not mean more benefit.
-- **The two strategies cannot be told apart at any radius** with map correction (every interval of their difference includes 0). Without map correction, fixed look-ahead is slightly ahead on the landing patch at 10 m and 6 m (+0.31 % [+0.09, +0.53] and +0.32 % [+0.05, +0.59] for most unseen against it).
+- **The rugged patch shows no trend.** Its benefit stays near 1 % at every radius with map correction (1.3–1.4 % at 15 m, 0.8–1.1 % at 6 m; the change is not shown) and near 0 without. So here too, harder ground did not mean more benefit.
+- **The two strategies cannot be told apart at any radius**, with or without map correction: every interval of their difference includes 0.
 - **It is still a small effect:** under 3 % of route cost, at a sensing radius of about two rover lengths.
 - **Still nothing on safety:** no failure and no hazard under the body at any radius.
 - A shorter-sighted rover wastes more on its own: without a helicopter, cost above the reference route rises from 6.5 % (15 m) to 7.6 % (10 m) and 8.6 % (6 m) on the rough patch with map correction; rugged 6.9 / 6.9 / 8.0 %, landing 3.8 / 4.3 / 4.7 % (means, no intervals).
@@ -184,7 +185,7 @@ What this shows:
 - The truth (HiRISE) and the prior (CTX) maps are not fully independent: the HiRISE mosaic was fitted to the CTX one.
 - The rover is a disc of its half-width (1.35 m); its corners reach 1.9 m. "No hazard under the body" is counted with that disc.
 - Sensitivity runs change one setting at a time and cannot show interactions.
-- The model was revised after the first results, and fixed twice more after the re-run's. Everything here is exploratory.
+- The model was revised after the first results, and changed three more times after the re-run's. Everything here is exploratory.
 - Wheel slip, position estimation and path-following controllers are not modelled in the benchmark; they are future work.
 
 ## Reproduce
@@ -202,9 +203,83 @@ python scripts/plot_benchmark.py
 python scripts/diagnose_strategies.py --name main
 ```
 
-The main run, twelve sensitivity variants and the 10 m condition were run before the two fixes of Appendix A; on the 108 missions run again with the fixes, the rows are identical.
+All 3,858 missions of these results were run on 2026-11-28 with the final code.
 
-## Appendix A: what the re-run gave before the two fixes (2026-11-27)
+## Appendix A: the re-run before the helicopter and the rover kept clear of each other (2026-11-27 and 2026-11-28)
+
+These were the main results until the last change (`ANALYSIS_PLAN.md`, section 9). They come from the code with the two fixes of Appendix B, but without the helicopter rules.
+
+**What was wrong.** The helicopter landed on the nearest known safe pad to its scan target, and the target is a point on the rover's route. The rover's planner did not know where the helicopter stood. It was noticed in the Gazebo demo, where the rover passed the parked helicopter at 0.6 m. Counted in these runs:
+
+- In the main run 3,586 of 6,495 landings were on the scan target itself, a point of the route.
+- In 277 of the 572 main-run missions with flights, the rover's track passes within 2.25 m of the helicopter's last landing spot (10 m condition: 296 of 572; 6 m: 316 of 560). 2.25 m between centres is the rover's no-go distance to a hazard cell.
+- 18 main-run missions were replayed with the time of every flight noted. In 11 of them the rover passed within 2.25 m of the helicopter while it was parked, down to 0.0 m.
+
+**The change.** The helicopter does not land within 2.35 m of the rover's planned route (the rover's no-go distance of 1.75 m plus the helicopter's 0.6 m rotor radius), and where it stands counts as a hazard for the rover (`DESIGN.md`).
+
+**The same counts in the final run.** The rover's track still passes within 2.25 m of the last landing spot in 26 of 572 main-run missions (10 m: 47 of 572; 6 m: 77 of 560). All of these missions were replayed with the time of every flight noted: each time the rover had driven there before the helicopter landed, and it was never closer than 2.46 m to the helicopter while it was parked. Every mission without a helicopter gave the same row as before; of the 1,800 missions with a helicopter in the main run and Experiment 2, 110 did (the rest changed).
+
+**The results before the change.** Main run, route cost against no helicopter:
+
+| Patch | Map | Fixed look-ahead | Most unseen | Most unseen against fixed look-ahead |
+|---|---|---|---|---|
+| rough | corrected (**primary**) | −1.05 % [−1.61, −0.34] | −1.71 % [−2.47, −1.12] | −0.66 % [−1.66, +0.07] |
+| rough | uncorrected | −0.57 % [−1.54, +0.54] | −0.97 % [−1.71, −0.38] | −0.40 % [−1.41, +0.36] |
+| rugged | corrected | −1.49 % [−2.21, −0.90] | −0.96 % [−1.99, +0.20] | +0.52 % [−0.35, +1.74] |
+| rugged | uncorrected | −0.18 % [−0.77, +0.54] | −0.30 % [−1.05, +0.51] | −0.12 % [−0.66, +0.34] |
+| landing | corrected | −0.91 % [−1.13, −0.69] | −1.02 % [−1.23, −0.81] | −0.11 % [−0.28, +0.07] |
+| landing | uncorrected | −0.44 % [−0.76, −0.10] | −0.23 % [−0.51, +0.06] | +0.21 % [−0.06, +0.48] |
+
+Sensitivity runs (rough patch, 15 pairs):
+
+| Variant | Corrected: fixed | Corrected: most unseen | Uncorrected: fixed | Uncorrected: most unseen |
+|---|---|---|---|---|
+| baseline (first 15 pairs of the main run) | −0.29 [−1.77, +1.75] | −1.48 [−2.40, −0.59] | −0.20 [−1.88, +2.01] | −0.79 [−1.60, −0.02] |
+| roughness limit 0.10 m (baseline 0.20; the first run's limit) | −1.58 [−2.43, −0.79] | −0.23 [−1.91, +2.12] | −0.83 [−1.52, −0.16] | −0.53 [−1.24, +0.19] |
+| roughness limit 0.05 m (below the map's stated precision; 13 pairs) | −1.91 [−2.82, −0.90] | −1.52 [−2.58, −0.43] | −0.17 [−0.86, +0.50] | +0.81 [−0.68, +3.03] |
+| landing slope limit 5° (baseline 10°) | −0.14 [−1.59, +1.95] | −0.17 [−1.48, +1.84] | +0.20 [−1.14, +2.27] | +0.37 [−0.93, +2.40] |
+| landing slope limit 15° | −1.85 [−2.67, −1.09] | −1.75 [−2.55, −0.92] | −1.33 [−2.23, −0.52] | −1.09 [−1.86, −0.36] |
+| pad radius 1 m (baseline 2 m) | −2.04 [−2.92, −1.20] | −1.58 [−2.42, −0.74] | −1.09 [−2.03, −0.24] | −1.08 [−1.92, −0.32] |
+| pad radius 5 m | −1.34 [−1.97, −0.75] | −0.65 [−1.32, −0.01] | −0.78 [−1.61, −0.07] | −0.89 [−1.82, −0.09] |
+| scan half-width 20 m (baseline 10 m) | −1.81 [−3.15, −0.20] | −1.96 [−3.35, −0.30] | −0.49 [−1.61, +0.75] | −0.88 [−2.72, +1.13] |
+| hidden ground priced at 3.0 for planning | −0.91 [−2.46, +1.12] | −2.35 [−3.38, −1.39] | +0.07 [−1.18, +1.74] | −0.46 [−1.35, +0.63] |
+| line of sight switched off | −0.48 [−1.95, +1.55] | −1.20 [−2.02, −0.38] | +0.45 [−0.97, +2.58] | −0.53 [−1.02, −0.02] |
+| simulated prior, seed 0 (baseline: real CTX) | −1.44 [−2.21, −0.64] | −1.21 [−2.07, −0.27] | +1.02 [−0.70, +3.78] | +1.23 [−0.42, +3.51] |
+| simulated prior, seed 1 (run again after fix 1, Appendix B) | −2.43 [−4.77, −1.10] | −1.53 [−2.22, −0.94] | −0.61 [−2.67, +0.90] | +0.05 [−0.83, +0.79] |
+| simulated prior, seed 2 | −1.28 [−1.89, −0.70] | −1.12 [−1.83, −0.47] | −0.23 [−0.68, +0.19] | −0.22 [−0.55, +0.11] |
+| simulated prior, seed 0, block noise 0.5 m (baseline 0.02) | −3.39 [−6.68, −1.07] | −2.40 [−4.23, −1.11] | −2.06 [−5.72, +0.67] | −2.80 [−6.43, −0.25] |
+
+Experiment 2, route cost against no helicopter:
+
+| Patch | Map | Strategy | 15 m | 10 m | 6 m |
+|---|---|---|---|---|---|
+| rough | corrected (**primary**) | fixed look-ahead | −1.05 % [−1.61, −0.34] | −2.26 % [−2.75, −1.80] | −2.75 % [−3.57, −1.94] |
+| rough | corrected (**primary**) | most unseen | −1.71 % [−2.47, −1.12] | −2.38 % [−3.40, −1.53] | −2.54 % [−3.85, −1.38] |
+| rugged | corrected | fixed look-ahead | −1.49 % [−2.21, −0.90] | −1.18 % [−1.58, −0.75] | −1.07 % [−1.72, −0.40] |
+| rugged | corrected | most unseen | −0.96 % [−1.99, +0.20] | −0.58 % [−1.46, +0.54] | −0.90 % [−1.72, −0.04] |
+| landing | corrected | fixed look-ahead | −0.91 % [−1.13, −0.69] | −1.40 % [−1.70, −1.11] | −1.82 % [−2.14, −1.49] |
+| landing | corrected | most unseen | −1.02 % [−1.23, −0.81] | −1.43 % [−1.70, −1.16] | −1.80 % [−2.11, −1.49] |
+| rough | uncorrected | fixed look-ahead | −0.57 % [−1.54, +0.54] | −0.90 % [−1.65, +0.07] | −0.55 % [−1.45, +0.61] |
+| rough | uncorrected | most unseen | −0.97 % [−1.71, −0.38] | −1.10 % [−2.01, −0.43] | −1.03 % [−2.40, +0.05] |
+| rugged | uncorrected | fixed look-ahead | −0.18 % [−0.77, +0.54] | −0.24 % [−0.93, +0.54] | −0.14 % [−0.95, +0.81] |
+| rugged | uncorrected | most unseen | −0.30 % [−1.05, +0.51] | −0.00 % [−0.58, +0.74] | −0.16 % [−1.08, +0.88] |
+| landing | uncorrected | fixed look-ahead | −0.44 % [−0.76, −0.10] | −0.77 % [−1.11, −0.42] | −1.04 % [−1.41, −0.68] |
+| landing | uncorrected | most unseen | −0.23 % [−0.51, +0.06] | −0.46 % [−0.76, −0.15] | −0.72 % [−1.09, −0.34] |
+
+Experiment 2, the planned test (benefit at 6 m minus benefit at 15 m):
+
+| Patch | Map | Fixed look-ahead | Most unseen |
+|---|---|---|---|
+| rough | corrected (**the test**) | −1.70 % [−2.71, −0.78] | −0.82 % [−1.58, −0.02] |
+| rugged | corrected | +0.41 % [−0.39, +1.32] | +0.06 % [−0.96, +1.16] |
+| landing | corrected | −0.91 % [−1.14, −0.68] | −0.78 % [−1.03, −0.54] |
+| rough | uncorrected | +0.02 % [−0.95, +0.96] | −0.06 % [−0.96, +0.80] |
+| rugged | uncorrected | +0.04 % [−0.69, +0.78] | +0.14 % [−0.81, +1.21] |
+| landing | uncorrected | −0.60 % [−0.89, −0.32] | −0.50 % [−0.85, −0.15] |
+
+**What changed in the reading: little.** The primary result moved from −1.05 % and −1.71 % to −1.23 % and −1.98 %. The planned test of Experiment 2 was supported for both strategies before and after. Three things differ: on the rugged patch with map correction, the interval of most unseen now excludes 0; without map correction, fixed look-ahead was slightly ahead of most unseen on the landing patch at 10 m and 6 m, and is not any more; and the simulated prior with seed 0 showed a benefit with map correction before and shows none now. No mission failed or had a hazard under the body in either run.
+
+## Appendix B: what the re-run gave before the two fixes (2026-11-27)
 
 The re-run was first made in one go on 2026-11-27: 3,858 missions. Two things in it led to changes in the model on 2026-11-28, after its results had been seen.
 
@@ -222,7 +297,7 @@ The re-run was first made in one go on 2026-11-27: 3,858 missions. Two things in
 
 **Check that the fixes changed nothing else.** The first 3 pairs of every patch were run again with both fixes at 15 m and at 10 m: 108 missions, every row identical to the re-run's (all columns but run time).
 
-## Appendix B: the first run (2026-11-24 and 2026-11-27), with the model as it was then
+## Appendix C: the first run (2026-11-24 and 2026-11-27), with the model as it was then
 
 These are the results as first reported, before the model was revised. It had two patches (landing and rough), a roughness limit of 0.10 m, and a second strategy called uncertainty-driven. The first run's figures are in the repository's history, not in the present `docs/figures/`.
 

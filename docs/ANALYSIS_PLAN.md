@@ -138,3 +138,24 @@ Section 7 said that the model would not be changed after the re-run's results we
 **Evidence that the fixes change nothing else:** the first 3 pairs of every patch were run again with both fixes, at 15 m and at 10 m (54 missions each). All 108 rows are identical to the re-run's, in every column but run time. So the main run, the other sensitivity variants and the 10 m condition stand as they were run.
 
 **Changed condition: 6 m replaces 5 m in Experiment 2.** The cells under the rover's body after a step lie up to 2.83 m from where it stands (two cells diagonally), and judging them needs heights two more cells out, 5.66 m away. **A rover of this size on this grid cannot check its next step with a sensing radius under 5.66 m.** With fix 2 the 5 m rover does not drive at all: on a test pair of the rough patch, the rover alone never left its start, and 4 of 6 missions failed. The 5 m missions of the re-run were driven by a rover that stepped onto ground it had not checked, so they are not a valid condition; they stay in the appendix, marked invalid. The shortest radius is now 6 m, the next whole metre above the minimum (on one test pair per patch, 18 of 18 missions reached the goal with no hazard under the body). Run on all three patches with the same pairs: 900 missions. The planned test keeps its form with the new radius: per pair, benefit at 6 m minus benefit at 15 m, rough patch, map corrected, each strategy. 6 m was not chosen in advance, so this test is exploratory like the rest of the re-run.
+
+## 9. Third change after results: the helicopter and the rover keep clear of each other (2026-11-28)
+
+**Decided on 2026-11-28, after the results of sections 7 and 8 had been seen**, because of something seen in the Gazebo demo: the rover drove past the parked helicopter at 0.6 m.
+
+**The fault.** The helicopter landed on the nearest known safe pad to its scan target, and the target is a point on the rover's route. The rover's planner did not know where the helicopter stood. Counted in the runs of section 8:
+
+- In the main run 3,586 of 6,495 landings were on the scan target itself, a point of the route.
+- In 277 of the 572 main-run missions with flights, the rover's track passes within 2.25 m of the helicopter's last landing spot, where it stays to the end of the mission (10 m condition: 296 of 572; 6 m: 316 of 560). 2.25 m between centres is the rover's no-go distance to a hazard cell. These are lower bounds: earlier landing spots are not counted, because the saved routes do not say when the helicopter left them.
+- 18 main-run missions were replayed with the time of every flight noted (3 pairs per patch, both strategies, map corrected). In 11 of them the rover passed within 2.25 m of the helicopter while it was parked, down to 0.0 m.
+
+**The change.**
+
+- The helicopter does not land closer than 2.35 m to any cell of the rover's planned route, the rover's own place and the goal included: the rover's no-go distance (1.35 m half-width + 0.40 m safety margin) plus the helicopter's radius (0.6 m; NASA's Ingenuity press kit: "two 4-foot-long (1.2-meter-long) counter-rotating rotors").
+- Where the helicopter stands, its cell counts as a hazard for the rover, inflated like any other, until it takes off again.
+
+With the change, the same 18 replayed missions have no pass within 2.25 m (closest 2.64 m), and all 18 tracks differ from the ones run before. Missions without a helicopter cannot change.
+
+**The re-run.** Everything is run again once with this code: the main run (900 missions), the sensitivity runs (13 variants) and Experiment 2 (10 m and 6 m), with the same pairs and the same analysis. These become the results in `RESULTS.md`; the runs of section 8 are kept on disk and summarised in its appendix. Like everything since section 7, the results are exploratory.
+
+**Done (2026-11-28).** 3,858 missions, none failed, none with a hazard under the body. Every mission without a helicopter gave the same row as in the runs of section 8. The rover's track still passes within 2.25 m of the helicopter's last landing spot in 26 of 572 main-run missions (10 m: 47 of 572; 6 m: 77 of 560); replayed with the time of every flight, all 150 are ground the rover drove before the helicopter landed there, and the closest pass while it was parked is 2.46 m. The conclusions did not change; the differences are listed in `RESULTS.md`, Appendix A.

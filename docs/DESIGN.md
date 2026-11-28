@@ -49,6 +49,8 @@ Kinematic: a flight is a chain of straight legs at constant speed plus a fixed t
 
 **Landing.** A pad is a cell where all ground within 2 m has slope ≤ 10° and step ≤ 0.13 m (Ingenuity's leg clearance; slope and radius are our assumptions) and is not a rover hazard. The helicopter may only land on pads already seen up close, by the rover or by its own scans on this or an earlier flight, never on ground known only from the orbital prior.
 
+**The two robots keep clear of each other.** The helicopter does not land closer than 2.35 m to any cell of the rover's planned route, the rover's own place and the goal included: the rover's no-go distance (1.75 m) plus the helicopter's radius (0.6 m; NASA's Ingenuity press kit: "two 4-foot-long (1.2-meter-long) counter-rotating rotors"). Where it stands, its cell counts as a hazard for the rover, with the same inflation as any other, so a later route goes around it. Before its first flight it stands on the rover's start cell in the core library and is no obstacle there (in Gazebo it starts 4 m beside the rover and is one).
+
 **Scanning.** In flight the downward camera reveals a strip of ground along the flight path, 10 m to each side (our assumption). Revealed cells take the truth's values and uncertainty 0, exactly as with the rover's cameras.
 
 ## Mission loop

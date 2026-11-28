@@ -30,7 +30,7 @@ from std_msgs.msg import Empty
 from tf2_ros import StaticTransformBroadcaster, TransformBroadcaster
 from visualization_msgs.msg import Marker, MarkerArray
 
-from marsscout.belief import Truth, block, prior_from_config
+from marsscout.belief import Truth, block, park, prior_from_config
 from marsscout.config import load_config
 from marsscout.heightmap import from_terrain
 from marsscout.planners import Cell
@@ -40,12 +40,18 @@ from marsscout_ros.common import LATCHED, MAP_FRAME, heading_of, pose_at, run_no
 
 MODELS = FilePath("data/models")
 ROVER_DROP_M = 0.3  # the rover is let go this far above the ground and settles on its suspension
-HELICOPTER_BESIDE_M = (
-    4.0  # the helicopter starts this far east of the rover (they share a cell in the core library)
-)
+HELICOPTER_BESIDE_M = 4.0  # the helicopter starts this far east of the rover, as an obstacle like any landing
 # the mission takes a step (sense, replan, scout) every time the rover has driven this far: a cell's length
 STEP_M = 1.0
 ROUTE_SPACING_M = 1.0  # spacing of the points of the route sent to the driver
+# What the Gazebo window's camera follows: a point kept at the rover's place that does not turn with it
+# (gazebo/systems/view_point.py).
+VIEW_POINT = """<sdf version="1.9"><model name="view_point">
+  <link name="point"><gravity>false</gravity></link>
+  <plugin filename="gz-sim-python-system-loader-system" name="gz::sim::systems::PythonSystemLoader">
+    <module_name>view_point</module_name>
+  </plugin>
+</model></sdf>"""
 MAX_STRAYS = 5  # a rover carried onto known no-go ground this often gives up
 GAZEBO_WAIT_S = 60  # how long to wait for the simulation at the start
 # no clock tick from Gazebo for this long (real time): the simulation is gone (a paused one still ticks)
@@ -112,7 +118,7 @@ class MissionNode(Node):
         self.tf = TransformBroadcaster(self)
         self.static_tf = StaticTransformBroadcaster(self)
 
-        self.helicopter_xy = self.spawn_robots()
+        self.spawn_robots()
         self.publish_ends()
         self.publish_overview(label)
         self.publish_maps()
@@ -137,8 +143,8 @@ class MissionNode(Node):
     def ground_z(self, cell: Cell) -> float:
         return float(self.frame.z()[cell])
 
-    def spawn_robots(self) -> tuple[float, float]:
-        """Put both robots at the start, the rover facing the goal. Returns where the helicopter stands."""
+    def spawn_robots(self) -> None:
+        """Put both robots at the start, the rover facing the goal and the helicopter beside it."""
         spawn = self.create_client(SpawnEntity, f"/world/{self.world}/create")
         for _ in range(GAZEBO_WAIT_S // 2):
             if spawn.wait_for_service(timeout_sec=2.0):
@@ -158,7 +164,12 @@ class MissionNode(Node):
             request.entity_factory.name, request.entity_factory.pose = name, pose
             request.entity_factory.sdf_filename = str((MODELS / name / "model.sdf").resolve())
             rclpy.spin_until_future_complete(self, spawn.call_async(request))
-        return self.xy(beside)
+        request = SpawnEntity.Request()
+        request.entity_factory.sdf, request.entity_factory.pose = VIEW_POINT, robots["rover"]
+        rclpy.spin_until_future_complete(self, spawn.call_async(request))
+        self.mission.planner.update(park(self.mission.belief, beside))
+        if self.mission.scout:
+            self.mission.scout.heli.cell = beside
 
     # The mission ------------------------------------------------------------------------------
 
@@ -362,9 +373,6 @@ class MissionNode(Node):
                 for p in points
             ]
         )
-        # The helicopter takes off from where it really stands (beside the rover on the first flight).
-        flight.poses[0].pose.position.x, flight.poses[0].pose.position.y = self.helicopter_xy
-        self.helicopter_xy = self.xy(waypoints[-1])
         flight.header.frame_id, flight.header.stamp = MAP_FRAME, stamp
         self.flight_pub.publish(flight)
         self.get_logger().info(
