@@ -5,7 +5,7 @@ The question: if a helicopter scouts ahead of the rover, does the rover get to i
 
 The terrain is mostly drivable: hazards cover 0.008 % of the landing-site patch, 0.8 % of the rough patch and 1.3 % of the rugged patch (1 m cells). So the experiments measure how much scouting shortens and cheapens routes on drivable ground, not whether it rescues a rover from dead ends.
 
-Design: [`docs/DESIGN.md`](docs/DESIGN.md). Analysis plans, with their dates: [`docs/ANALYSIS_PLAN.md`](docs/ANALYSIS_PLAN.md). Results: [`docs/RESULTS.md`](docs/RESULTS.md). Data sources and licenses: [`docs/DATA.md`](docs/DATA.md). Gazebo world and robots: [`docs/GAZEBO.md`](docs/GAZEBO.md). ROS 2 nodes: [`docs/ROS.md`](docs/ROS.md).
+Report (6 pages, PDF): [`report/report.pdf`](report/report.pdf). Design: [`docs/DESIGN.md`](docs/DESIGN.md). Analysis plans, with their dates: [`docs/ANALYSIS_PLAN.md`](docs/ANALYSIS_PLAN.md). Results: [`docs/RESULTS.md`](docs/RESULTS.md). Data sources and licenses: [`docs/DATA.md`](docs/DATA.md). Gazebo world and robots: [`docs/GAZEBO.md`](docs/GAZEBO.md). ROS 2 nodes: [`docs/ROS.md`](docs/ROS.md).
 
 Rover and helicopter 3D models in the Gazebo part: courtesy NASA/JPL-Caltech (downloaded by a script, not part of this repository). This project is not endorsed by NASA or JPL.
 

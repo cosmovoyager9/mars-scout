@@ -23,6 +23,3 @@ docs/REPORT_NOTES.md
 ros_ws/build/
 ros_ws/install/
 ros_ws/log/
-
-# Report draft (private for now)
-report/

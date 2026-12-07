@@ -1,0 +1,440 @@
+\documentclass[conference]{IEEEtran}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{cite}
+\usepackage{url}
+\graphicspath{{figures/}}
+
+\newcommand{\ci}[3]{$#1$\,\% [$#2$, $#3$]}
+
+\begin{document}
+
+\title{Active Aerial Scouting for Mars Rover Navigation under Uncertainty}
+
+\author{\IEEEauthorblockN{Nihareeka Kumar}
+\IEEEauthorblockA{Mechanical and Automation Engineering\\
+IGDTUW, Delhi, India\\
+Code: github.com/cosmovoyager9/mars-scout}}
+
+\maketitle
+
+\begin{abstract}
+I simulate a Mars rover that drives to a goal with an orbital map that misses small hazards, and a helicopter
+that flies ahead, scans the ground and lands. I ask whether scouting makes the rover's route cheaper, and where
+the helicopter should look. The terrain is real: three 2\,km patches of Jezero crater from the HiRISE height map,
+with the coarser CTX height map as the rover's starting map. I compare no helicopter, a fixed look-ahead and a
+``most unseen'' strategy on the same 50 start/goal pairs per patch. On the rough patch, with a planner that
+corrects the orbital map's optimism, scouting made routes cheaper by \ci{-1.23}{-1.81}{-0.51} and
+\ci{-1.98}{-2.72}{-1.41} of the reference route's cost. The two strategies cannot be told apart. Harder terrain
+did not increase the benefit. A rover that senses only 6\,m instead of 15\,m gained more on two of the three patches, up to 2.7--2.9\,\% on the
+rough patch; the rugged patch showed no such gain. No
+mission failed, so I can say nothing about safety. I revised the model after seeing first results, so all
+results are exploratory.
+\end{abstract}
+
+\section{Introduction}
+
+Does a scouting helicopter help a Mars rover reach its goal by a cheaper route, and does it matter where the
+helicopter looks? NASA's Ingenuity helicopter flew on Mars next to the Perseverance rover and was later used to
+scout ground for it~\cite{nasablog}, so the question is a practical one.
+
+I built a simulation to measure this. The rover plans on a belief map that starts from an orbital height map.
+The simulator holds the true map. The rover learns the truth only where its own camera or the helicopter has
+looked. Scouting can help only because the belief is wrong in places.
+
+What I found is modest. Scouting made routes about 1--2\,\% cheaper. Two different rules for where to fly gave
+the same result. A rougher patch did not gain more. A rover with shorter sight gained more on two of three
+patches. No rover was ever stopped or endangered, with or without the helicopter, so the study measures route
+cost and not safety.
+
+I have to be clear about one thing from the start. I ran both experiments once, saw the results, and then
+revised the model because a review found flaws in it. I ran everything again, and then changed the model three
+more times after seeing those results. Section~\ref{sec:changes} lists every change. The analysis is the one I
+planned before the first run, but the model was shaped with results in view. So every number here is
+exploratory, not a confirmation.
+
+\section{Related Work}
+
+Planning rover and aerial paths together is not new. Sasaki et al.~\cite{sasaki2020} plan the path of a Mars
+rover and the mapping targets of a copter jointly, starting from orbital data, and test it on a map of the
+Mars 2020 landing site. Delmerico et al.~\cite{delmerico2017} let a flying robot choose which regions to map so
+that a ground robot reaches its goal sooner, and show that active exploration beats mapping everything first.
+Both already answer ``where should the aerial robot look'' with more refined methods than mine.
+
+What I add is narrower. I compare simple strategies as a paired experiment over many missions: the same 50
+start/goal pairs per patch, on real Jezero terrain, starting from the real CTX height map, with an analysis
+written down before the first run and confidence intervals on the differences. I do not claim a better
+planner.
+
+My helicopter is modelled on Ingenuity, the Mars Helicopter technology demonstrator~\cite{balaram2018,presskit}. Perseverance's own autonomous driving is described by Verma et
+al.~\cite{verma2023}. The rover replans with D* Lite~\cite{dstarlite}, an incremental relative of
+A*~\cite{astar}.
+
+\section{Setup}
+
+\subsection{Terrain}
+
+The true terrain is the USGS HiRISE height map mosaic of Jezero crater made for the Mars 2020
+landing~\cite{hirisedtm,fergason2020,mcewen2007}, at 1\,m cells. I use three patches of about
+1.9\,km\,$\times$\,2.0\,km (Table~\ref{tab:patches}, Fig.~\ref{fig:rough}). The landing patch is the gentle
+landing site. The rough patch was picked by a fixed rule on the orbital map. The rugged patch was added for the
+re-run by a rule I had written down earlier, to have harder ground.
+
+For every cell I compute slope, roughness and step height. A cell is a hazard if the slope is above
+$30^\circ$, the step above 0.40\,m or the roughness above 0.20\,m. The first two follow NASA's figures for
+Perseverance. The roughness limit is my choice, set by what the height map can resolve. The cost of driving a
+cell is $1 + \text{slope}/30^\circ + \text{roughness}/0.20\,\text{m}$.
+
+The terrain is mostly drivable. Hazards cover 0.8\,\% of the rough patch. So this study measures how much
+scouting shortens and cheapens routes on drivable ground. It cannot show a rover being rescued from a dead end.
+
+\begin{table}[t]
+\caption{The three patches (1\,m cells).}
+\label{tab:patches}
+\centering
+\begin{tabular}{lccc}
+\toprule
+Patch & Hazard cells & No-go for the rover & Median slope \\
+\midrule
+landing & 0.008\,\% & 0.06\,\% & $3.2^\circ$ \\
+rough & 0.80\,\% & 2.5\,\% & $10.9^\circ$ \\
+rugged & 1.34\,\% & 4.6\,\% & $15.0^\circ$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.49\columnwidth]{rough_hillshade.png}\hfill
+\includegraphics[width=0.49\columnwidth]{rough_hazards.png}
+\caption{The rough patch: shaded relief (left) and hazard cells (right). Each hazard cell is drawn 9 cells wide
+so that it shows in print.}
+\label{fig:rough}
+\end{figure}
+
+\subsection{The rover's starting map}
+
+The rover starts with the CTX height map of the same ground~\cite{ctxdem,malin2007}, at 20\,m cells, put
+through the same hazard and cost rules. This is the kind of map a real mission has before it drives. It keeps
+the large slopes and loses almost all small hazards. It also cannot see metre-scale roughness, so it believes
+the ground is cheaper than it is. As a check I also use a simulated orbital map (smoothed true heights plus
+noise) that can be redrawn with a new seed.
+
+The two maps are not fully independent: the HiRISE mosaic was tied to a CTX base~\cite{kirk2020}.
+
+\subsection{Rover and helicopter}
+
+The rover is treated as a disc of 1.35\,m, half its width. With a safety margin of 0.40\,m, ground closer than
+1.75\,m to a hazard is no-go. Its camera sits on a 2\,m mast and sees the ground within 15\,m that is in line
+of sight. The 15\,m is my assumption.
+
+The helicopter is a moving point with a battery. A flight covers at most 300\,m, NASA's design figure for
+Ingenuity. Speed (5\,m/s), recharge rate (one full charge per 200\,m the rover drives) and the scanned strip
+(10\,m to each side of the flight path) are my assumptions. It may land only on a pad it has already seen: all
+ground within 2\,m must have a slope of at most $10^\circ$ and a step of at most 0.13\,m.
+
+Sensors are perfect. Where a camera has looked, the belief takes the true values.
+
+I also built a Gazebo world of two patches with a driving rover and ROS~2 nodes that run a mission. It is a
+demo. No number in this report comes from it.
+
+\section{Method}
+
+\subsection{Mission loop}
+
+At every metre of driving the rover senses, updates its belief and replans with D* Lite~\cite{dstarlite} on
+the belief's cost map. It then drives 1\,m along a straight leg towards the furthest point of its route that
+it can reach in a straight line at no extra cost. It never puts its body on ground it has not checked. If a
+hazard turns up so close that its own place becomes no-go, it backs out along its track.
+
+When the battery allows, the helicopter flies to a target on the rover's planned route, scans the ground under
+its path and lands on the nearest known pad that is at least 2.35\,m away from the route. The rover treats the
+parked helicopter as an obstacle.
+
+\subsection{Strategies}
+
+\begin{itemize}
+\item \textbf{None:} the rover alone.
+\item \textbf{Fixed look-ahead:} fly over the route 150\,m ahead of the rover.
+\item \textbf{Most unseen:} fly over the stretch of the route with the most unseen cells.
+\end{itemize}
+
+\subsection{Map correction}
+
+Because the orbital map prices unseen ground too low, a planner that trusts it prefers ground nobody has looked
+at over ground it knows. With map correction, the planner adds the mean difference between true cost and
+orbital cost, measured on the cells checked so far, to every unseen cell. Every mission is run with and
+without it. I added map correction before any benchmark run, after two hand-picked test routes showed scouting
+making things worse without it. So the primary question was shaped by a first look at the effect.
+
+\subsection{Experiment and analysis}
+
+Each patch has 50 start/goal pairs, drawn with a fixed seed, 1{,}000--1{,}500\,m apart in a straight line. Every
+strategy and both map settings run on the same pairs: 900 missions in the main run. Missions are deterministic.
+
+For each pair I take the route cost with a strategy minus the route cost of the rover alone, in percent of the
+cost of the reference route. The reference route is what a rover knowing the true map would drive. Negative
+means scouting made the route cheaper. I report the mean over the pairs with a 95\,\% bootstrap confidence
+interval~\cite{efron1979} from 10{,}000 resamples of the pairs.
+
+The primary question was fixed before the first run: the rough patch, with map correction. Everything else is
+secondary. The pair rules, metrics and strategies were also fixed in advance; the model was not, as
+Section~\ref{sec:changes} explains.
+
+Fig.~\ref{fig:scan} shows one scan from one mission. I picked it because the scan clearly changes the route; most scans change it less.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.9\textwidth]{scan_example.png}
+\caption{One helicopter scan in one mission of the main run, chosen to illustrate: rough patch, pair 2, most
+unseen, map corrected, third flight (configuration seed 42; the real CTX map is the starting map). Grey: ground
+known only from the orbital map. White: ground seen up close. Red: hazard cells; light red: no-go for the rover.
+(a) The plan runs straight through ground nobody has looked at. (b) The scan revealed 2{,}010 cells, 121 of them
+hazards, on the planned route; the new plan goes around them. The rover is about 50\,m north of the frame.}
+\label{fig:scan}
+\end{figure*}
+
+\section{Results}
+
+All 3{,}858 missions of the final runs reached their goal, and none had a hazard under the rover's body.
+
+\subsection{Main run}
+
+Table~\ref{tab:main} and Fig.~\ref{fig:main} give the change in route cost against no helicopter.
+
+\begin{table}[t]
+\caption{Main run: route cost against no helicopter, in \% of the reference route's cost, with 95\,\%
+intervals. 50 pairs per patch. Negative = cheaper with scouting.}
+\label{tab:main}
+\centering
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{llcc}
+\toprule
+Patch & Map & Fixed look-ahead & Most unseen \\
+\midrule
+rough & corrected & $\mathbf{-1.23}$ [$-1.81$, $-0.51$] & $\mathbf{-1.98}$ [$-2.72$, $-1.41$] \\
+rough & uncorr. & $-0.75$ [$-1.70$, $+0.34$] & $-0.93$ [$-1.72$, $-0.35$] \\
+rugged & corrected & $-1.44$ [$-2.14$, $-0.90$] & $-1.33$ [$-2.04$, $-0.69$] \\
+rugged & uncorr. & $-0.06$ [$-0.77$, $+0.74$] & $-0.11$ [$-0.67$, $+0.55$] \\
+landing & corrected & $-1.02$ [$-1.24$, $-0.79$] & $-0.90$ [$-1.10$, $-0.70$] \\
+landing & uncorr. & $-0.28$ [$-0.58$, $+0.02$] & $-0.40$ [$-0.73$, $-0.06$] \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{benchmark_main.png}
+\caption{Main run: change in route cost against no helicopter, with 95\,\% bootstrap intervals (50 pairs per
+patch).}
+\label{fig:main}
+\end{figure}
+
+\textbf{A small benefit.} On the primary question (rough patch, map corrected, bold in the table) both
+intervals lie below zero. Without a helicopter the rover already wasted only 6.5\,\% against the reference
+route, so there was not much to gain.
+
+\textbf{The two strategies cannot be told apart.} Most unseen against fixed look-ahead is \ci{-0.74}{-1.82}{+0.03}
+on the rough patch, \ci{+0.11}{-0.27}{+0.53} on the rugged patch and \ci{+0.12}{-0.06}{+0.31} on the landing
+patch, all with map correction. Every interval includes zero. The two fly over much the same ground: 80\,\% of
+what the fixed look-ahead scanned, most unseen scanned too.
+
+\textbf{Harder terrain did not increase the benefit.} The rugged patch has 1.7 times the hazard cells of the
+rough patch. With map correction its effect is the same size. Without it there is none. One reason may be that
+the helicopter flew less there, about 8 flights per mission against 10--12 on the rough patch: only 14\,\% of
+the rugged patch is a safe landing pad, against 28\,\% of the rough patch.
+
+\textbf{Map correction helps.} With it, all six intervals exclude zero. Without it, all six means are below
+zero but only two intervals exclude zero.
+
+\subsection{Sensitivity runs}
+
+I changed one setting at a time on the first 15 pairs of the rough patch: 13 variants, 1{,}158 missions.
+The variant with the roughness limit at 0.05\,m ran on 13 pairs, because two of the 15 have no route on the true
+map with that limit.
+Scouting was cheaper in 42 of the 52 comparisons, with wide intervals, and no variant was clearly different
+from the baseline. One of three simulated orbital maps (seed 0) showed no benefit with map correction
+(\ci{+0.03}{-1.72}{+2.92} and \ci{+0.31}{-1.64}{+3.37}); this comes from a single pair (pair 9), where a small
+shift in what was scanned sent the rover onto a detour about 165\,m to the side and made the route 336 and
+346 cost units dearer than without a helicopter.
+
+\subsection{Experiment 2: shorter sight}
+
+I designed this experiment after seeing the first main results, because the rover always saw trouble in time
+with its own camera. Its plan was written before any of its missions ran. The hypothesis: scouting pays off
+more when the rover sees less far. I ran the rover's sensing radius at 15\,m (the main run), 10\,m and 6\,m:
+1{,}800 more missions.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.8\textwidth]{experiment2_radius.png}
+\caption{Experiment 2: change in route cost against no helicopter for a rover sensing radius of 6, 10 and 15\,m,
+per patch and map setting, with 95\,\% bootstrap intervals (50 pairs per patch).}
+\label{fig:exp2}
+\end{figure*}
+
+On the rough patch with map correction the benefit grew as sight shrank (Fig.~\ref{fig:exp2}). Fixed
+look-ahead went from $-1.23$\,\% at 15\,m to $-2.31$\,\% at 10\,m and \ci{-2.70}{-3.58}{-1.85} at 6\,m. Most
+unseen went from $-1.98$\,\% to $-2.54$\,\% and \ci{-2.89}{-4.20}{-1.84}.
+
+The planned test is the benefit at the shortest radius minus the benefit at 15\,m, per pair. It gave
+\ci{-1.46}{-2.47}{-0.54} for fixed look-ahead and \ci{-0.92}{-1.71}{-0.14} for most unseen. Both intervals lie
+below zero, so the test supports the hypothesis on the rough patch. The landing patch shows the same trend
+(\ci{-0.81}{-1.07}{-0.55} and \ci{-0.88}{-1.15}{-0.62}). The rugged patch shows none
+(\ci{+0.62}{-0.19}{+1.54} and \ci{+0.28}{-0.44}{+1.09}).
+
+Two cautions. The shortest radius was planned as 5\,m and became 6\,m after I had seen results
+(Section~\ref{sec:changes}). And it is still a small effect: under 3\,\% of route cost at a sensing radius of
+about two rover lengths. A rover with shorter sight also wastes more on its own: without a helicopter, cost
+above the reference route rose from 6.5\,\% at 15\,m to 7.6\,\% at 10\,m and 8.6\,\% at 6\,m on the rough patch.
+
+\section{What Didn't Work and What I Changed}
+\label{sec:changes}
+
+Every change in this section was decided \emph{after} I had seen results. Table~\ref{tab:changes} shows how the
+primary result moved.
+
+\begin{table}[t]
+\caption{The primary result (rough patch, map corrected) after each round of changes. In the first run the
+second strategy chose targets by an uncertainty estimate.}
+\label{tab:changes}
+\centering
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{p{2.5cm}cc}
+\toprule
+State of the model & Fixed look-ahead & Second strategy \\
+\midrule
+First run & $-0.71$ [$-1.23$, $-0.14$] & $-0.60$ [$-1.19$, $+0.02$] \\
+Revised model, two faults fixed & $-1.05$ [$-1.61$, $-0.34$] & $-1.71$ [$-2.47$, $-1.12$] \\
+Helicopter keeps clear (final) & $-1.23$ [$-1.81$, $-0.51$] & $-1.98$ [$-2.72$, $-1.41$] \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{The first run.} In the first run the rover was a point, routes were staircases on the grid, and
+sensing went through hills. With map correction scouting helped a little. Without it, scouting made routes
+costlier, for example \ci{+0.67}{+0.05}{+1.35} for fixed look-ahead on the rough patch. A check I made later
+showed that this extra cost depended on how route length was counted on the grid: grid routes were
+2.4--4.1\,\% longer than straight ones. With straight-leg routes the negative result did not come back.
+
+\textbf{The uncertainty strategy.} My second strategy first chose targets by an uncertainty that rose with the
+orbital map's slope. That estimate did not track where the orbital map was wrong. In effect the strategy flew
+over the longest unseen stretch of the route. I removed the uncertainty and renamed the strategy to what it
+does: most unseen.
+
+\textbf{The model revision.} A review found flaws, and I fixed them at the root instead of listing them as
+limitations: the rover got a size and a safety margin, routes became straight legs, sensing got line of sight,
+and the roughness limit went from 0.10\,m to 0.20\,m to match what the height map can resolve. I added the
+rugged patch. Then I ran everything again once.
+
+\textbf{Two faults the re-run exposed.} One mission in a sensitivity run stopped 367\,m from its goal: a scan
+had shown a hazard right beside the rover, and the code gave up instead of backing out. I fixed that. Second,
+with a 5\,m sensing radius, 158 of 900 missions had a hazard under the rover's body. The cause: whether a cell
+is a hazard is known only once the heights two cells around it are seen, and for a diagonal step that needs
+heights 5.66\,m away. The rover was stepping onto ground it could not judge. I made such ground count as
+unchecked. A 5\,m rover then cannot drive at all, so 5\,m is not a valid condition, and I replaced it with
+6\,m.
+
+\textbf{The helicopter landed on the route.} In the Gazebo demo I saw the rover pass the parked helicopter at
+0.6\,m. In the benchmark, 3{,}586 of 6{,}495 landings in the main run were on the scan target itself, a point
+of the route, and in 277 of 572 missions with flights the rover's track passed within 2.25\,m of the last
+landing spot. I made the helicopter land at least 2.35\,m from the route and made it an obstacle for the
+rover. That changed almost every mission with a helicopter, so I ran all 3{,}858 missions again. Afterwards the
+track passes that close in 26 of 572 main-run missions, and replaying them showed the rover had driven there
+before the helicopter landed. In all 150 such missions of the main run and Experiment~2 it was never closer
+than 2.46\,m to the parked helicopter.
+
+The conclusions did not change in this last round. The numbers moved a little, and one sensitivity result
+(seed 0) lost its benefit.
+
+\section{Limitations}
+
+\begin{itemize}
+\item \textbf{Perfect sensors.} Cameras and scans give the true terrain. A real helicopter would build its map
+from images, with height errors.
+\item \textbf{Nothing on safety.} No mission failed or put a hazard under the rover, with or without scouting.
+The runs cannot show the cases where scouting should matter most: dead ends and hazards found late.
+\item \textbf{Intervals probably too narrow.} The 50 routes of a patch cross the same 2\,km of ground and
+overlap. The bootstrap treats them as independent.
+\item \textbf{One pair can decide a small run.} With 15 pairs, one pair at a fork can move the mean by more
+than the whole effect. That is what happened with pair 9 and seed 0.
+\item \textbf{One crater, assumed numbers.} Three patches of one crater, routes of 1--1.5\,km, and several
+helicopter numbers that are my assumptions (speed, recharge rate, landing limits, scan width).
+\item \textbf{Maps not independent.} The HiRISE mosaic, my true map, was tied to a CTX base, so its errors are
+not fully independent of the orbital map's.
+\item \textbf{The rover is a disc.} Its corners reach further than the 1.35\,m I count hazards with.
+\item \textbf{A model revised with results in view.} Everything here is exploratory.
+\end{itemize}
+
+\section{Future Work and Conclusion}
+
+The next steps I see are noisy helicopter maps instead of perfect scans, terrain with real dead ends where a
+scan could save a long retreat, and a helicopter that chooses targets with an actual error model of the
+orbital map. On the rover side, wheel slip, position estimation and path-following controllers are not
+modelled.
+
+In this simulation a scouting helicopter made a rover's routes on Jezero terrain about 1--2\,\% cheaper, and up
+to 2.7--2.9\,\% for a rover with 6\,m sight. Where it looked along the route made no measurable difference, and
+rougher ground did not raise the benefit. The clearest lesson for me was about method: several of my first
+results came from flaws in the model, and I only found them by tracing odd results to their cause.
+
+\begin{thebibliography}{00}
+
+\bibitem{nasablog} NASA, ``Driving farther and faster with autonomous navigation and helicopter scouting,''
+Mars 2020 mission blog. [Online]. Available:
+\url{https://science.nasa.gov/blogs/driving-farther-and-faster-with-autonomous-navigation-and-helicopter-scouting}
+
+\bibitem{sasaki2020} T. Sasaki, K. Otsu, R. Thakker, S. Haesaert, and A. Agha-mohammadi, ``Where to map?
+Iterative rover-copter path planning for Mars exploration,'' \emph{IEEE Robot. Autom. Lett.}, vol.~5, no.~2,
+pp.~2123--2130, 2020.
+
+\bibitem{delmerico2017} J. Delmerico, E. Mueggler, J. Nitsch, and D. Scaramuzza, ``Active autonomous aerial
+exploration for ground robot path planning,'' \emph{IEEE Robot. Autom. Lett.}, vol.~2, no.~2, pp.~664--671,
+2017.
+
+\bibitem{balaram2018} J. Balaram \emph{et al.}, ``Mars Helicopter technology demonstrator,'' in \emph{Proc.
+AIAA Atmospheric Flight Mechanics Conf.}, 2018, paper AIAA 2018-0023.
+
+\bibitem{presskit} NASA/JPL-Caltech, ``Ingenuity Mars Helicopter landing press kit.'' [Online]. Available:
+\url{https://www.jpl.nasa.gov/news/press_kits/ingenuity/landing/}
+
+\bibitem{verma2023} V. Verma \emph{et al.}, ``Autonomous robotics is driving Perseverance rover's progress on
+Mars,'' \emph{Sci. Robot.}, vol.~8, no.~80, eadi3099, 2023.
+
+\bibitem{dstarlite} S. Koenig and M. Likhachev, ``D* Lite,'' in \emph{Proc. AAAI Conf. Artificial
+Intelligence}, 2002, pp.~476--483.
+
+\bibitem{astar} P. E. Hart, N. J. Nilsson, and B. Raphael, ``A formal basis for the heuristic determination of
+minimum cost paths,'' \emph{IEEE Trans. Syst. Sci. Cybern.}, vol.~4, no.~2, pp.~100--107, 1968.
+
+\bibitem{hirisedtm} USGS Astrogeology Science Center, ``Mars 2020 Terrain Relative Navigation HiRISE DTM
+mosaic,'' 2020. [Online]. Available:
+\url{https://www.usgs.gov/data/mars-2020-terrain-relative-navigation-hirise-dtm-mosaic}
+
+\bibitem{fergason2020} R. L. Fergason \emph{et al.}, ``Mars 2020 Terrain Relative Navigation flight product
+generation: Digital terrain model and orthorectified image mosaics,'' in \emph{51st Lunar and Planetary Science
+Conf.}, 2020, abstract 2020.
+
+\bibitem{mcewen2007} A. S. McEwen \emph{et al.}, ``Mars Reconnaissance Orbiter's High Resolution Imaging
+Science Experiment (HiRISE),'' \emph{J. Geophys. Res.}, vol.~112, E05S02, 2007.
+
+\bibitem{ctxdem} USGS Astrogeology Science Center, ``Mars 2020 Science Investigation CTX DEM mosaic,'' 2021.
+[Online]. Available:
+\url{https://astrogeology.usgs.gov/search/map/mars_2020_science_investigation_ctx_dem_mosaic}
+
+\bibitem{malin2007} M. C. Malin \emph{et al.}, ``Context Camera investigation on board the Mars Reconnaissance
+Orbiter,'' \emph{J. Geophys. Res.}, vol.~112, E05S04, 2007.
+
+\bibitem{kirk2020} R. L. Kirk \emph{et al.}, ``Evaluating stereo DTM quality at Jezero crater, Mars with HRSC,
+CTX, and HiRISE images,'' \emph{Int. Arch. Photogramm. Remote Sens. Spatial Inf. Sci.}, vol.~XLIII-B3-2020,
+pp.~1129--1136, 2020.
+
+\bibitem{efron1979} B. Efron, ``Bootstrap methods: Another look at the jackknife,'' \emph{Ann. Statist.},
+vol.~7, no.~1, pp.~1--26, 1979.
+
+\end{thebibliography}
+
+\end{document}
